@@ -1,13 +1,19 @@
 {
   "name": "learning-log",
   "displayName": "Learning Log",
-  "version": "0.2.0",
-  "description": "Turn AI coding sessions into short, project-specific lessons you only read. /learning-log:log saves each lesson locally as JSON + Markdown and syncs it to Notion; /learning-log:interview grills you on the session so you can answer your lead, PM or customer.",
+  "version": "0.3.0",
+  "description": "Turn AI coding sessions into short, project-specific lessons you only read. /learning-log:log saves each lesson in your project's .learning-log folder as a page you open in the browser; /learning-log:interview grills you on the session; /learning-log:derive lets you re-design your logged decisions yourself.",
   "author": {
     "name": "Mazen Fteha"
   },
   "homepage": "https://github.com/mazenfteha/learning-log",
   "repository": "https://github.com/mazenfteha/learning-log",
   "license": "MIT",
-  "keywords": ["learning", "lessons", "notion", "skills", "journal"]
+  "keywords": [
+    "learning",
+    "lessons",
+    "skills",
+    "journal",
+    "interview"
+  ]
 }

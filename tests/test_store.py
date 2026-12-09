@@ -693,7 +693,6 @@ class HtmlTests(StoreTestCase):
         self.assertNotIn("<details>", shown.stdout)
         self.assertNotIn("<html", shown.stdout)
 
-    @unittest.expectedFailure
     def test_plugin_version_matches_manifest(self):
         manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(store.PLUGIN_VERSION, manifest["version"])

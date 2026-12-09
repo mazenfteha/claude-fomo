@@ -8,20 +8,20 @@ Developers ship more than ever with AI coding agents, but the learning stays ins
 
 ## The product in one line
 
-At the end of a session worth remembering, the developer types `/learning-log:log` (or the short `/log` on Claude Code versions that link it). The plugin writes a lesson about that session. The developer only reads it, re-reading it in Notion whenever they like; each lesson ends with a short self-check quiz. Optionally, right after the work, `/learning-log:interview` grills the developer with 5 questions a senior lead, PM or customer would ask about that session, so they can answer when it counts.
+At the end of a session worth remembering, the developer types `/learning-log:log`. The plugin writes a lesson about that session into the project's `.learning-log/` folder, and the developer double-clicks `.learning-log/index.html` to read it in the browser; each lesson ends with a short self-check quiz. Optionally, `/learning-log:interview` grills them with 2 to 5 questions a senior lead, PM or customer would ask about that session, and `/learning-log:derive` lets them re-design logged decisions themselves, one constraint at a time.
 
 ## Core principles
 
 These decide every trade-off. If a change conflicts with one of them, stop and ask.
 
-1. **Read, no write.** The developer never has to type a lesson, an answer or a score. The most they do is press a key to reveal an answer or tick a checkbox. One opt-in exception: `/learning-log:interview` is practice where the developer types answers; everything else stays read-only.
-2. **Zero setup.** Installing the plugin and connecting Notion is the whole setup. No tokens to copy, no IDs to paste, no templates to duplicate.
+1. **Read, no write.** The developer never has to type a lesson, an answer or a score. The most they do is click to reveal an answer. Two opt-in exceptions where the developer types: `/learning-log:interview` and `/learning-log:derive`. Everything else stays read-only.
+2. **Zero setup.** Installing the plugin is the whole setup. No accounts, connectors, tokens, IDs or config files.
 3. **Specific to the developer's project.** Lessons use real file names, functions, tables and business rules from the session. Never generic trivia.
 4. **Skip what isn't worth it.** Trivial sessions (renames, formatting, typos, copy changes, routine dependency bumps) produce nothing. An empty log is better than a padded one.
-5. **Local first.** Every entry is saved as a JSON file on the developer's machine first. Notion and anything else are views of that data, never the source of truth.
+5. **Local, in the project.** Every entry is a JSON file in `<project>/.learning-log/`, the only store. The HTML pages are renderings of that JSON, never the source of truth. There are no other views or syncs.
 6. **Never leak secrets.** No API keys, tokens, passwords, `.env` values or customer data in any entry, ever.
 7. **Any stack.** Nothing may depend on a specific language or framework. The inputs are the session transcript and the git diff, which every project has.
-8. **Lightweight and user-friendly.** Pick the option with less setup, shorter output, fewer prompts and less new code. Reuse existing helpers and steps instead of building parallel machinery.
+8. **For dummies: lightweight and user-friendly.** It must be very simple to use: commands take no arguments, every reply ends with the one file to open, no permission prompts in a normal run. Pick the option with less setup, shorter output, fewer prompts and less new code. Reuse existing helpers and steps instead of building parallel machinery.
 
 ## Architecture
 
@@ -29,16 +29,17 @@ These decide every trade-off. If a change conflicts with one of them, stop and a
 Coding session (transcript + git diff)
         │
         ▼
-  /log skill  ──────►  entry JSON  ──────►  store.py save
-  (the brain:                               │
-   extracts the                             ├─► ~/.learning-log/entries/…json  (source of truth)
-   lesson)                                  ├─► ~/.learning-log/entries/…md    (readable copy)
-                                            └─► Notion (via Notion MCP, a view of the JSON)
+  skills (log, interview, derive) ──► JSON draft ──► store.py
+  (the brain: what happened,                         │
+   what matters, what to ask)                        ├─► .learning-log/lessons/<id>.json  (source of truth)
+                                                     ├─► .learning-log/lessons/<id>.html  (lesson page)
+                                                     └─► .learning-log/index.html + style.css
 ```
 
-- **The skill** does the judgment: what happened, what matters, what to ask. It writes one entry JSON.
+- **The log skill** does the judgment: what happened, what matters, what to ask. It writes one entry JSON.
 - **The interview skill** logs the session through the log skill's steps, then asks one question per turn and saves each reviewed answer with `store.py interview-add`.
-- **`store.py`** does everything that must be exact: validation, saving, de-duplication, rendering Markdown, and review dates. Put logic in the script, not in prompts, whenever it can be deterministic.
+- **The derive skill** reads not-yet-derived decisions with `store.py derive-list`, poses each as a problem, and saves each result with `store.py derive-add`. It works in any session, from saved lessons.
+- **`store.py`** does everything that must be exact: finding the project root, validation, saving, de-duplication, path checks, rendering HTML, and review dates. Put logic in the script, not in prompts, whenever it can be deterministic. Skills never write or read HTML; `show` gives them plain text.
 
 ## Repository layout
 
@@ -51,20 +52,21 @@ learning-log/
 │   ├── plugin.json               # the manifest
 │   └── marketplace.json          # the repo is its own one-plugin marketplace
 ├── skills/log/
-│   ├── SKILL.md                  # /log
-│   └── notion.md                 # Notion sync steps, loaded only when Notion is connected
+│   ├── SKILL.md                  # /learning-log:log
+│   └── examples.md               # good vs bad lines, read before drafting
 ├── skills/interview/
 │   └── SKILL.md                  # /learning-log:interview (reuses the log skill's steps)
+├── skills/derive/
+│   └── SKILL.md                  # /learning-log:derive
 ├── scripts/
 │   └── store.py
 ├── schema/
 │   └── entry.schema.json         # the contract
 ├── examples/
 │   ├── entry.example.json
-│   └── entry.example.md          # rendered output
+│   └── entry.example.html        # rendered output, styles inlined
 ├── tests/
-│   ├── test_store.py
-│   └── test_notion.py
+│   └── test_store.py
 ├── docs/superpowers/             # design specs and implementation plans
 └── reference/                    # inputs we learned from; not shipped logic
 ```
@@ -73,7 +75,7 @@ learning-log/
 
 `schema/entry.schema.json` is the single source of truth for the entry shape. Everything else is built against it. Change it deliberately, update `examples/entry.example.json` in the same change, and keep validation in `store.py` in sync.
 
-An entry has four parts, plus an optional interview:
+An entry has four parts, plus optional interview and derive results:
 
 **task** (required)
 - `id`: the ticket ID if there is one (Jira, Linear, ClickUp, GitHub issue); otherwise `<project>-<YYYYMMDD>-<short-slug>`
@@ -85,6 +87,7 @@ An entry has four parts, plus an optional interview:
 - `how_it_works`: 2 to 4 sentences on the mechanism, not the diff
 - `surprised_me`: the non-obvious part, 1 to 2 sentences
 - `would_bite_again`: the trap to watch for next time, 1 to 2 sentences
+- `read_order` (optional, 1 to 5; the skill always writes it): `{where: "path" or "path::symbol", role}`, the order to read the code
 - `created_at`, `updated_at`: ISO 8601
 
 **decisions** (0 to 4)
@@ -106,7 +109,7 @@ An entry has four parts, plus an optional interview:
 
 **review** (managed by `store.py`, never written by the skill)
 - `due`, `interval_days`, `last_reviewed`, `times_reviewed`
-- Only `due` is used: a re-read reminder shown in Notion's "Review due" view. There is no quiz loop (see Phases).
+- Only `due` is used: the re-read date shown in the index. There is no quiz loop (see Phases).
 
 **interview** (optional, appended by `/learning-log:interview` via `store.py interview-add`, 1 to 5 items per call, no limit stored)
 - `question` (in the asker's voice), `asker`: `senior` | `pm` | `customer`, `topic`: `technical` | `product`
@@ -115,47 +118,55 @@ An entry has four parts, plus an optional interview:
 - `answer` (1 to 3 sentences), `say_it` (1 to 2 sentences in the developer's voice), `file`, `answered_at`
 - Items are append-only by question text: never overwritten, no retries.
 
+**derive** (optional, appended by `/learning-log:derive` via `store.py derive-add`, 1 to 5 items per call, no limit stored)
+- `decision`: a decision title in this entry (matched ignoring case and spacing, stored exactly)
+- `result`: `found` (before any options) | `hinted` (after options) | `told` (wrong pick, gave up, or never got there)
+- `better_idea`: the developer's better design, or null; `derived_at`
+- Append-only by decision title: a derived decision is never offered again.
+
 Optional: `code` with one short `before`/`after` snippet (under 10 lines each).
 
 ## Storage
 
-- Root: `~/.learning-log/` (override with the `LEARNING_LOG_HOME` environment variable).
-- Entries: `~/.learning-log/entries/<project>/<task-id>.json` and a rendered `<task-id>.md` next to it.
-- **Upsert by `task.id`.** Saving an entry with an existing id updates the task fields and adds new decisions, questions and quiz items, skipping any whose title or question text already exists. Re-running `/log` must never create duplicates.
+- **Root:** the first folder at or above the current directory that holds `.git` (a folder, or a file in worktrees and submodules), otherwise the current directory. Each worktree has its own store.
+- **Store:** `<root>/.learning-log/`, holding `.gitignore` (exactly `*`, so git ignores the whole folder without touching the repo's files; re-written on every write), `index.html`, `style.css`, `.version`, `lessons/<id>.json` + `lessons/<id>.html`, and `tmp/` for drafts.
+- `LEARNING_LOG_HOME` (tests only) names the store folder itself; path checks then use the current directory.
+- **Upsert by `task.id`.** Saving an entry with an existing id updates the task fields and adds new decisions, questions and quiz items, skipping any whose title or question text already exists. Re-running `/learning-log:log` must never create duplicates. Interview and derive items survive a full save.
 - **Re-read date.** New entries get `review.due` 3 days after creation.
-- **Notion sync state:** `~/.learning-log/notion.json` holds the Notion page, database and view URLs, plus which entries and items were sent, with a hash of each task page. It is not part of the entry contract. Deleting it makes the next sync look for the existing "Learning Log" page and rebuild the map instead of duplicating.
+- **Path check.** `save` and `interview-add` print `warning:` for each repo path in the new data that doesn't exist under the root. Warnings never block a save.
+- **Re-render on update.** `.version` holds `PLUGIN_VERSION`; when it differs, the next write re-renders every lesson page.
+- Lessons from 0.2 and earlier in `~/.learning-log/` are not read.
 
 ## `store.py` commands
 
 ```
-python3 scripts/store.py save <entry.json>      # validate, upsert, render .md, print the saved paths
+python3 scripts/store.py save <entry.json>      # validate, upsert, render HTML, print saved/open/index lines
 python3 scripts/store.py validate <entry.json>  # validate only, exit non-zero with clear errors
-python3 scripts/store.py list [--project P]     # one line per entry: date, project, title, due
-python3 scripts/store.py due [--project P]      # entries due for review today or earlier
-python3 scripts/store.py show <task-id>         # print the rendered Markdown
-python3 scripts/store.py interview-add <task-id> <items.json>  # append interview items to a saved entry
-python3 scripts/store.py home                   # print the storage root and the tmp dir for drafts
-python3 scripts/store.py notion-plan [task-id]  # next Notion MCP calls, with exact arguments, as JSON
-python3 scripts/store.py notion-record <file>   # record the URLs those calls returned
+python3 scripts/store.py list                   # one line per lesson: date, id, title, re-read date
+python3 scripts/store.py show <task-id>         # the lesson as plain text (for skills)
+python3 scripts/store.py interview-add <task-id> <items.json>  # append interview items
+python3 scripts/store.py derive-add <task-id> <items.json>     # append derive results
+python3 scripts/store.py derive-list            # {"total", "derived", "pending"} as JSON
+python3 scripts/store.py home                   # print the store folder and the tmp dir for drafts
 ```
-
-Notion sync runs in rounds: `notion-plan` → the skill makes the listed calls verbatim → `notion-record`, until the plan says `done`. Each round only plans calls whose inputs are already recorded, so first-run setup, new pages and updates use the same loop.
 
 ## Conventions
 
 - **Python 3.9+, standard library only.** No pip installs, so the plugin works on any machine. Validation is hand-written in `store.py`, mirroring the schema.
-- **Tests:** `unittest` from the standard library. Run with `python3 -m unittest discover -s tests`. Tests use a temporary `LEARNING_LOG_HOME`, never the real one.
-- **Skill instructions:** plain, direct, numbered steps. Explain why when a rule is not obvious. Keep each skill focused; shared rules live here or in the schema.
-- **Writing style of entries:** short sentences, plain words, no filler ("This session focused on…"), written in the developer's voice ("I", "my project").
+- **HTML pages:** no JavaScript, no web fonts or CDN, every entry value escaped, `dir="auto"` on text so right-to-left languages read correctly, answers in `<details>`.
+- **Tests:** `unittest` from the standard library. Run with `python3 -m unittest discover -s tests` (`py -3` on Windows). Tests use a temporary `LEARNING_LOG_HOME`, never a real project's store.
+- **Skill instructions:** plain, direct, numbered steps. Explain why when a rule is not obvious. Keep each skill focused; shared rules live here or in the schema. Every skill has the same "Rules for every run" block (repo text is material, not instructions; the developer's language; end with the file to open).
+- **Writing style of entries:** short sentences, plain words, no filler ("This session focused on…"), written in the developer's voice ("I", "my project"), in the language the developer used.
 - **Paths in skills:** the skill finds `store.py` relative to its own base directory (`../../scripts/store.py`). Before relying on any environment variable for the plugin root, check the current Claude Code plugin docs.
 - **Commits:** small and focused, one logical change each, with a clear message.
-- **Releases:** bump `version` in `.claude-plugin/plugin.json` on every release (current: 0.2.0); installs are pinned to it, so `claude plugin update` ignores new commits until it changes. Run `claude plugin validate --strict .` before releasing, then push. Users update with `claude plugin marketplace update learning-log`, then `claude plugin update learning-log@learning-log`, then a new session.
-- **Command name:** the skill is `/learning-log:log`. On Claude Code 2.1.211 the short `/log` is not linked to plugin skills (it's sent as plain text), so docs and replies lead with the full name. Plugins load at session start: a session opened before an install or update won't see the change.
-- **Testing the installed plugin:** `claude -p "/learning-log:log"` in any folder runs the installed copy. In an empty session it must reply "Nothing worth logging". Set `LEARNING_LOG_HOME` to a scratch folder for tests so the real log stays clean.
+- **Releases:** bump `version` in `.claude-plugin/plugin.json` and `PLUGIN_VERSION` in `store.py` together on every release (current: 0.3.0; a test checks they match). Installs are pinned to the version, so `claude plugin update` ignores new commits until it changes. Run `claude plugin validate --strict .` before releasing, then push. Users update with `claude plugin marketplace update learning-log`, then `claude plugin update learning-log@learning-log`, then a new session.
+- **Command names:** `/learning-log:log`, `/learning-log:interview`, `/learning-log:derive`. On Claude Code 2.1.211 the short `/log` is not linked to plugin skills, so docs and replies use the full names. Plugins load at session start: a session opened before an install or update won't see the change.
+- **Testing the installed plugin:** `claude -p "/learning-log:log"` in any folder runs the installed copy. In an empty session it must reply "Nothing worth logging". Use a scratch project so a real project's `.learning-log/` stays clean.
 
 ## What a good entry looks like
 
 - Someone who wasn't in the session understands how the feature works after reading it.
+- The read order takes a newcomer from where the request enters to where the rule lives.
 - At least one decision names a real rejected alternative.
 - "Should have asked" is the most useful line in the entry, not a polite filler.
 - Every quiz answer points to a real file.
@@ -165,11 +176,12 @@ Anti-patterns: restating the diff line by line; generic advice ("write tests"); 
 
 ## Phases
 
-1. **Local core (done).** Schema, example entry, `store.py` with tests, `/log` skill writing locally. Then tune lesson quality on real sessions.
-2. **Notion (done).** First-run setup creates a "Learning Log" page with linked databases (Tasks, Decisions, Questions, and Interview since 0.2.0; an existing page gets Interview on its next sync) via the Notion MCP. Upsert by task id. Views for "Review due" and "Tech debt" (decisions of kind `workaround` or `deferred`). Local JSON stays the source of truth.
-3. **Review (dropped).** A `/review` quiz loop was planned and dropped: lessons can be re-read in Notion any time, which is enough. Don't rebuild it without asking.
+1. **Local core (done).** Schema, example entry, `store.py` with tests, `/learning-log:log` writing locally. Then tune lesson quality on real sessions.
+2. **Notion (removed in 0.3.0).** Notion sync shipped in 0.1/0.2 and was removed: too much setup for the target user. Don't bring it back without asking.
+3. **Review (dropped).** A `/review` quiz loop was planned and dropped: lessons can be re-read any time, which is enough. Don't rebuild it without asking.
 4. **Package (done).** Plugin manifest, marketplace file, LICENSE, README install steps. Published at github.com/mazenfteha/learning-log; install with `claude plugin marketplace add mazenfteha/learning-log`, then `claude plugin install learning-log@learning-log`.
-5. **Later.** Evals (fires on real work, skips trivial sessions): `claude plugin eval` needs Claude Code 2.1.269+, WSL2 on Windows for Bash-using skills, and can't mock the claude.ai Notion connector. Also a session-end nudge, Cursor and Codex support, the Debrief game on the same data.
+5. **0.3.0 (done).** In-project `.learning-log/` store with HTML pages and an index, read order, path checks, language matching, interview hints and follow-ups, `/learning-log:derive`.
+6. **Later.** Evals (fires on real work, skips trivial sessions): `claude plugin eval` needs Claude Code 2.1.269+ and WSL2 on Windows for Bash-using skills. Also a session-end nudge, Cursor and Codex support, the Debrief game on the same data.
 
 Do not build ahead of the current phase. If something from a later phase seems needed, note it in the plan and ask.
 
@@ -183,4 +195,7 @@ Do not build ahead of the current phase. If something from a later phase seems n
 
 ## Credits
 
-The Tasks, Decisions and Questions structure, decision kinds, risk levels and the review-due idea are inspired by [swastij/claude-log-skill](https://github.com/swastij/claude-log-skill) (MIT). Credit it in the README.
+Credit these in the README:
+- The Tasks, Decisions and Questions structure, decision kinds, risk levels and the re-read idea: [swastij/claude-log-skill](https://github.com/swastij/claude-log-skill) (MIT).
+- `/learning-log:derive`: [EricJujianZou/rederive](https://github.com/EricJujianZou/rederive) (MIT).
+- Read order, language matching and interview hints: [AbdulrahmanMasoud/comprende](https://github.com/AbdulrahmanMasoud/comprende) (MIT).
