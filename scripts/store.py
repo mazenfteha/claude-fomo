@@ -15,7 +15,9 @@ the store folder itself.
     store.py list                   one line per lesson: date, id, title, re-read date
     store.py show <task-id>         print the lesson as plain text
     store.py interview-add <task-id> <items.json>  append interview items to a saved entry
-    store.py home                   print the store folder and the temp dir for drafts
+    store.py derive-add <task-id> <items.json>     append derive results to a saved entry
+    store.py derive-list            decisions not yet derived, as JSON
+    store.py home                  print the store folder and the temp dir for drafts
 """
 
 import argparse
@@ -47,8 +49,8 @@ INTERVIEW_ASKERS = ("senior", "pm", "customer")
 INTERVIEW_TOPICS = ("technical", "product")
 INTERVIEW_VERDICTS = ("solid", "partial", "missed", "skipped")
 ASKER_LABELS = {"senior": "Senior", "pm": "PM", "customer": "Customer"}
-# Items per interview-add call. A stored entry has no limit.
-INTERVIEW_ADD_LIMITS = (1, 5)
+# Items per interview-add or derive-add call. A stored entry has no limit.
+APPEND_ADD_LIMITS = (1, 5)
 
 TASK_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 PROJECT_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
@@ -605,20 +607,43 @@ def add_interview(task_id, src, now=None):
     """Append the interview items in the JSON list at src to the saved entry task_id.
 
     Items whose question is already stored are skipped; stored items are never changed.
-    Returns a dict with status ("updated" or "unchanged"), the saved paths and the
-    added and skipped counts.
+    Returns a dict with status ("updated" or "unchanged"), the saved paths, the added
+    and skipped counts and path warnings.
     """
+    return _append_items(task_id, src, "interview", _check_interview_item, "answered_at", now)
+
+
+def add_derive(task_id, src, now=None):
+    """Append the derive results in the JSON list at src to the saved entry task_id.
+
+    Each item's decision must match a decision title in that entry (ignoring case and
+    spacing); it is stored with the exact title. Same return value as add_interview.
+    """
+    def match_titles(items, entry, errors):
+        titles = {_merge_key(d["title"]): d["title"] for d in entry["decisions"]}
+        for i, item in enumerate(items):
+            title = titles.get(_merge_key(item["decision"]))
+            if title is None:
+                errors.append("derive[%d].decision: no decision with this title in %s; use one from derive-list"
+                              % (i, entry["task"]["id"]))
+            else:
+                item["decision"] = title
+    return _append_items(task_id, src, "derive", _check_derive_item, "derived_at", now, match_titles)
+
+
+def _append_items(task_id, src, kind, check, stamp, now, prepare=None):
+    """Shared by add_interview and add_derive: validate, append new items only, re-render."""
     src = Path(src)
     items = load_entry_file(src)
     if not isinstance(items, list):
-        raise EntryError(["%s: expected a JSON list of interview items" % src])
-    low, high = INTERVIEW_ADD_LIMITS
+        raise EntryError(["%s: expected a JSON list of %s items" % (src, kind)])
+    low, high = APPEND_ADD_LIMITS
     if not low <= len(items) <= high:
-        raise EntryError(["interview: expected %d to %d items, got %d" % (low, high, len(items))])
+        raise EntryError(["%s: expected %d to %d items, got %d" % (kind, low, high, len(items))])
     errors = []
     for i, item in enumerate(items):
-        _check_interview_item(item, "interview[%d]" % i, errors)
-    errors.extend(scan_secrets(items, "interview"))
+        check(item, "%s[%d]" % (kind, i), errors)
+    errors.extend(scan_secrets(items, kind))
     if errors:
         raise EntryError(errors)
 
@@ -627,18 +652,22 @@ def add_interview(task_id, src, now=None):
     if json_path is None:
         raise EntryError(["%s: no entry with this task id in %s; save the lesson first"
                           % (task_id, display_path(lessons_dir()))])
-    html_path = json_path.with_suffix(".html")
     entry = load_json(json_path)
+    items = copy.deepcopy(items)
+    if prepare:
+        prepare(items, entry, errors)
+        if errors:
+            raise EntryError(errors)
 
     now = now or dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
-    items = [dict(item, answered_at=item.get("answered_at") or now.isoformat()) for item in items]
-    stored = entry.get("interview", [])
-    combined = _append_new(stored, items, "question")
+    items = [dict(item, **{stamp: item.get(stamp) or now.isoformat()}) for item in items]
+    stored = entry.get(kind, [])
+    combined = _append_new(stored, items, APPEND_ONLY_KEYS[kind])
     added = len(combined) - len(stored)
 
     if added:
         entry = copy.deepcopy(entry)
-        entry["interview"] = combined
+        entry[kind] = combined
         entry["task"]["updated_at"] = now.isoformat()
         entry = canonical(entry)
         stored_errors = validate_entry(entry, mode="stored")
@@ -651,8 +680,25 @@ def add_interview(task_id, src, now=None):
         src.unlink()
 
     return {"status": "updated" if added else "unchanged", "id": entry["task"]["id"], "json": json_path,
-            "html": html_path, "index": index_path, "added": added, "skipped": len(items) - added,
-            "warnings": path_warnings(items, path_root(), "interview")}
+            "html": json_path.with_suffix(".html"), "index": index_path, "added": added,
+            "skipped": len(items) - added, "warnings": path_warnings(items, path_root(), kind)}
+
+
+def pending_derive():
+    """Every logged decision not yet derived, newest lesson first, with what derive needs."""
+    rows = sorted(iter_entries(), key=lambda pair: pair[1]["task"].get("created_at", ""), reverse=True)
+    pending = []
+    for _, entry in rows:
+        task = entry["task"]
+        done = {_merge_key(item["decision"]) for item in entry.get("derive", [])}
+        for d in entry["decisions"]:
+            if _merge_key(d["title"]) in done:
+                continue
+            pending.append({"task_id": task["id"], "lesson_title": task["title"],
+                            "how_it_works": task["how_it_works"], "read_order": task.get("read_order", []),
+                            "title": d["title"], "chosen": d["chosen"], "rejected": d["rejected"],
+                            "why": d["why"], "kind": d["kind"], "files": d["files"]})
+    return pending
 
 
 def _new_entry(incoming, now):
@@ -1076,11 +1122,27 @@ def _cmd_save(args):
 
 
 def _cmd_interview_add(args):
-    result = add_interview(args.task_id, args.items)
+    return _print_added("interview", add_interview(args.task_id, args.items))
+
+
+def _cmd_derive_add(args):
+    return _print_added("derive", add_derive(args.task_id, args.items))
+
+
+def _cmd_derive_list(args):
+    pairs = list(iter_entries())
+    data = {"total": sum(len(entry["decisions"]) for _, entry in pairs),
+            "derived": sum(len(entry.get("derive", [])) for _, entry in pairs),
+            "pending": pending_derive()}
+    print(json.dumps(data, indent=2, ensure_ascii=False))
+    return 0
+
+
+def _print_added(kind, result):
     if result["added"]:
-        detail = "interview: +%d, %s skipped" % (result["added"], _plural(result["skipped"], "duplicate"))
+        detail = "%s: +%d, %s skipped" % (kind, result["added"], _plural(result["skipped"], "duplicate"))
     else:
-        detail = "interview: unchanged"
+        detail = "%s: unchanged" % kind
     for warning in result["warnings"]:
         print(warning)
     print("saved %s (%s)" % (result["id"], detail))
@@ -1151,7 +1213,15 @@ def build_parser():
     p.add_argument("items", help="JSON file: a list of 1 to 5 interview items")
     p.set_defaults(func=_cmd_interview_add)
 
-    p = sub.add_parser("home", help="print the storage root and the temp dir for drafts")
+    p = sub.add_parser("derive-add", help="append derive results to a saved entry")
+    p.add_argument("task_id")
+    p.add_argument("items", help="JSON file: a list of 1 to 5 derive items")
+    p.set_defaults(func=_cmd_derive_add)
+
+    p = sub.add_parser("derive-list", help="decisions not yet derived, as JSON")
+    p.set_defaults(func=_cmd_derive_list)
+
+    p = sub.add_parser("home", help="print the store folder and the temp dir for drafts")
     p.set_defaults(func=_cmd_home)
     return parser
 

@@ -744,5 +744,87 @@ class IndexTests(StoreTestCase):
         self.assertTrue((self.home / "index.html").exists())
 
 
+def entry_no_derive():
+    entry = example()
+    del entry["derive"]
+    return entry
+
+
+class DeriveTests(StoreTestCase):
+    TITLE = "Reverse points with a ledger row, not by editing the balance"
+
+    def add(self, items, name="d.json", folder=None, task_id="LOY-214"):
+        return store.add_derive(task_id, self.write_draft(items, name, folder), now=NOW)
+
+    def test_add_matches_title_ignoring_case_and_spaces(self):
+        self.save(entry_no_derive())
+        self.add([{"decision": "  " + self.TITLE.upper() + " ", "result": "found", "better_idea": None}])
+        stored = self.stored()["derive"]
+        self.assertEqual(stored[0]["decision"], self.TITLE)
+        self.assertEqual(stored[0]["derived_at"], NOW.isoformat())
+
+    def test_unknown_decision_is_rejected(self):
+        self.save(entry_no_derive())
+        with self.assertRaises(store.EntryError) as ctx:
+            self.add([{"decision": "Not a real decision", "result": "told", "better_idea": None}])
+        self.assertIn("derive[0].decision: no decision with this title in LOY-214", str(ctx.exception))
+        self.assertNotIn("derive", self.stored())
+
+    def test_add_is_append_only(self):
+        self.save(entry_no_derive())
+        self.add([{"decision": self.TITLE, "result": "found", "better_idea": None}], "a.json")
+        result = self.add([{"decision": self.TITLE, "result": "told", "better_idea": None}], "b.json")
+        self.assertEqual((result["added"], result["skipped"]), (0, 1))
+        self.assertEqual(self.stored()["derive"][0]["result"], "found")
+
+    def test_secret_in_better_idea_is_rejected(self):
+        self.save(entry_no_derive())
+        secret = "sk_live_" + "a" * 24
+        with self.assertRaises(store.EntryError) as ctx:
+            self.add([{"decision": self.TITLE, "result": "found", "better_idea": "use " + secret}])
+        self.assertNotIn(secret, str(ctx.exception))
+
+    def test_add_rerenders_page_and_index(self):
+        result = self.save(entry_no_derive())
+        self.add([{"decision": self.TITLE, "result": "found", "better_idea": None}])
+        self.assertIn('id="derived"', result["html"].read_text(encoding="utf-8"))
+        index = (self.home / "index.html").read_text(encoding="utf-8")
+        self.assertIn("Derive: 1 of 4 decisions derived (1 found yourself)", index)
+
+    def test_draft_in_tmp_is_removed(self):
+        self.save(entry_no_derive())
+        path = self.write_draft([{"decision": self.TITLE, "result": "found", "better_idea": None}],
+                                "d.json", store.tmp_dir())
+        store.add_derive("LOY-214", path, now=NOW)
+        self.assertFalse(path.exists())
+
+    def test_pending_excludes_derived_and_orders_newest_first(self):
+        self.save(entry_no_derive())
+        newer = entry_no_derive()
+        newer["task"]["id"] = "LOY-300"
+        newer["task"]["created_at"] = "2026-10-20T09:00:00+00:00"
+        self.save(newer)
+        self.add([{"decision": self.TITLE, "result": "found", "better_idea": None}])
+        pending = store.pending_derive()
+        self.assertEqual(pending[0]["task_id"], "LOY-300")
+        self.assertNotIn(("LOY-214", self.TITLE), [(p["task_id"], p["title"]) for p in pending])
+        self.assertEqual(len(pending), 7)
+        first = pending[0]
+        for key in ("lesson_title", "how_it_works", "read_order", "title", "chosen", "rejected", "why",
+                    "kind", "files"):
+            self.assertIn(key, first)
+
+    def test_cli_derive_add_and_list(self):
+        self.save(entry_no_derive())
+        draft = self.write_draft([{"decision": self.TITLE, "result": "hinted", "better_idea": None}])
+        added = self.run_cli("derive-add", "LOY-214", str(draft))
+        self.assertEqual(added.returncode, 0, added.stderr)
+        self.assertIn("saved LOY-214 (derive: +1, 0 duplicates skipped)", added.stdout)
+        listed = self.run_cli("derive-list")
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        data = json.loads(listed.stdout)
+        self.assertEqual((data["total"], data["derived"], len(data["pending"])), (4, 1, 3))
+
+
 if __name__ == "__main__":
     unittest.main()
