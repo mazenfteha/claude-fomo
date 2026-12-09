@@ -156,6 +156,27 @@ def display_path(path):
         return str(path)
 
 
+def path_warnings(data, root, prefix=""):
+    """One warning per repo path in data that doesn't exist under root.
+
+    data is an entry, or a list of interview or derive items named by prefix.
+    """
+    refs = []
+    if isinstance(data, list):
+        refs += [("%s[%d].file" % (prefix, i), item.get("file")) for i, item in enumerate(data)]
+    else:
+        for i, d in enumerate(data.get("decisions", [])):
+            refs += [("decisions[%d].files[%d]" % (i, j), f) for j, f in enumerate(d.get("files", []))]
+        refs += [("quiz[%d].file" % i, q.get("file")) for i, q in enumerate(data.get("quiz", []))]
+        for i, r in enumerate(data.get("task", {}).get("read_order", [])):
+            refs.append(("task.read_order[%d].where" % i, r.get("where", "").split("::")[0]))
+        if data.get("code"):
+            refs.append(("code.file", data["code"].get("file")))
+        refs += [("interview[%d].file" % i, it.get("file")) for i, it in enumerate(data.get("interview", []))]
+    return ["warning: %s: no such file in the project: %s" % (field, rel)
+            for field, rel in refs if isinstance(rel, str) and rel.strip() and not (root / rel.strip()).exists()]
+
+
 def entry_paths(task_id):
     base = lessons_dir() / task_id
     return base.with_suffix(".json"), base.with_suffix(".md")
@@ -578,7 +599,7 @@ def save(src, now=None):
         src.unlink()
 
     return {"status": status, "id": entry["task"]["id"], "json": json_path, "md": md_path,
-            "added": added, "notes": notes}
+            "added": added, "notes": notes, "warnings": path_warnings(incoming, path_root())}
 
 
 def add_interview(task_id, src, now=None):
@@ -633,7 +654,8 @@ def add_interview(task_id, src, now=None):
         src.unlink()
 
     return {"status": "updated" if added else "unchanged", "id": entry["task"]["id"], "json": json_path,
-            "md": md_path, "added": added, "skipped": len(items) - added}
+            "md": md_path, "added": added, "skipped": len(items) - added,
+            "warnings": path_warnings(items, path_root(), "interview")}
 
 
 def _new_entry(incoming, now):
@@ -871,6 +893,8 @@ def _cmd_save(args):
             _plural(added["questions"], "question"), added["quiz"])
     for note in result["notes"]:
         print(note, file=sys.stderr)
+    for warning in result["warnings"]:
+        print(warning)
     print("saved %s (%s)" % (result["id"], detail))
     print("json: %s" % result["json"])
     print("md:   %s" % result["md"])
@@ -883,6 +907,8 @@ def _cmd_interview_add(args):
         detail = "interview: +%d, %s skipped" % (result["added"], _plural(result["skipped"], "duplicate"))
     else:
         detail = "interview: unchanged"
+    for warning in result["warnings"]:
+        print(warning)
     print("saved %s (%s)" % (result["id"], detail))
     print("json: %s" % result["json"])
     print("md:   %s" % result["md"])

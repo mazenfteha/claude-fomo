@@ -49,10 +49,10 @@ class StoreTestCase(unittest.TestCase):
         json_path, _ = store.entry_paths(task_id)
         return json.loads(json_path.read_text(encoding="utf-8"))
 
-    def run_cli(self, *args):
+    def run_cli(self, *args, cwd=None):
         env = dict(os.environ, LEARNING_LOG_HOME=str(self.home))
         return subprocess.run([sys.executable, str(STORE)] + list(args), capture_output=True,
-                              text=True, encoding="utf-8", env=env)
+                              text=True, encoding="utf-8", env=env, cwd=cwd)
 
 
 class SaveAndRenderTests(StoreTestCase):
@@ -229,6 +229,62 @@ class ReadOrderAndDeriveTests(StoreTestCase):
         del again["derive"]
         self.save(again)
         self.assertEqual(len(self.stored()["derive"]), 2)
+
+
+EXAMPLE_PATHS = (
+    "app/Http/Controllers/StripeWebhookController.php",
+    "app/Points/PointsBalance.php",
+    "app/Points/RefundOrderPoints.php",
+    "app/Tiers/TierCalculator.php",
+    "database/migrations/2026_10_14_120000_add_refund_columns_to_points_ledger.php",
+)
+
+
+class PathWarningTests(StoreTestCase):
+    def setUp(self):
+        super().setUp()
+        self._project = tempfile.TemporaryDirectory()
+        self.addCleanup(self._project.cleanup)
+        self.project = Path(self._project.name)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.project)
+
+    def make(self, *paths):
+        for rel in paths:
+            path = self.project / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x", encoding="utf-8")
+
+    def test_missing_paths_warn_but_save(self):
+        self.make("app/Points/RefundOrderPoints.php")
+        result = self.save(example())
+        self.assertTrue(any("no such file in the project: app/Tiers/TierCalculator.php" in w
+                            for w in result["warnings"]), result["warnings"])
+        self.assertTrue(result["json"].exists())
+
+    def test_symbol_is_stripped_before_check(self):
+        self.make(*EXAMPLE_PATHS)
+        result = self.save(example())
+        self.assertFalse(any("read_order" in w for w in result["warnings"]), result["warnings"])
+
+    def test_all_paths_present_no_warnings(self):
+        self.make(*EXAMPLE_PATHS)
+        self.assertEqual(self.save(example())["warnings"], [])
+
+    def test_interview_add_warns_too(self):
+        self.make(*EXAMPLE_PATHS)
+        entry = example()
+        del entry["interview"]
+        self.save(entry)
+        item = dict(example()["interview"][0], file="app/Missing.php")
+        result = store.add_interview("LOY-214", self.write_draft([item], "i.json"), now=NOW)
+        self.assertEqual(result["warnings"],
+                         ["warning: interview[0].file: no such file in the project: app/Missing.php"])
+
+    def test_cli_prints_warning_and_exits_zero(self):
+        result = self.run_cli("save", str(EXAMPLE), cwd=str(self.project))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("warning:", result.stdout)
 
 
 class SecretTests(StoreTestCase):
