@@ -45,8 +45,8 @@ class StoreTestCase(unittest.TestCase):
     def save(self, entry, **kwargs):
         return store.save(self.write_draft(entry), now=kwargs.get("now", NOW))
 
-    def stored(self, task_id="LOY-214", project="loyalty-api"):
-        json_path, _ = store.entry_paths(project, task_id)
+    def stored(self, task_id="LOY-214"):
+        json_path, _ = store.entry_paths(task_id)
         return json.loads(json_path.read_text(encoding="utf-8"))
 
     def run_cli(self, *args):
@@ -63,7 +63,7 @@ class SaveAndRenderTests(StoreTestCase):
         result = self.save(example())
 
         self.assertEqual(result["status"], "new")
-        self.assertEqual(result["json"], self.home / "entries" / "loyalty-api" / "LOY-214.json")
+        self.assertEqual(result["json"], self.home / "lessons" / "LOY-214.json")
         self.assertTrue(result["md"].exists())
         entry = self.stored()
         self.assertEqual(entry["task"]["created_at"], "2026-10-14T16:20:00+00:00")
@@ -188,7 +188,7 @@ class ValidationTests(StoreTestCase):
         with self.assertRaises(store.EntryError) as ctx:
             self.save(entry)
         self.assertIn("task.risk", str(ctx.exception))
-        self.assertFalse((self.home / "entries").exists())
+        self.assertFalse((self.home / "lessons").exists())
 
     def test_invalid_json_reports_line(self):
         draft = self.drafts / "broken.json"
@@ -220,7 +220,7 @@ class SecretTests(StoreTestCase):
                 self.assertIn("task.how_it_works", message)
                 self.assertIn(name, message)
                 self.assertNotIn(secret, message)
-                self.assertFalse((self.home / "entries").exists())
+                self.assertFalse((self.home / "lessons").exists())
 
     def test_secret_in_code_snippet_is_rejected(self):
         entry = example()
@@ -301,39 +301,9 @@ class UpsertTests(StoreTestCase):
         self.assertEqual(store.validate_entry(entry, mode="stored"), [])
         self.assertIn("decisions: expected at most 4 items", "\n".join(store.validate_entry(entry)))
 
-    def test_same_id_under_other_project_is_rejected(self):
-        self.save(example())
-        other = example()
-        other["task"]["project"] = "billing"
-        with self.assertRaises(store.EntryError) as ctx:
-            self.save(other)
-        self.assertIn("already saved under project 'loyalty-api'", str(ctx.exception))
-
-
-class DueTests(StoreTestCase):
-    def save_created(self, task_id, created_at):
-        entry = example()
-        entry["task"]["id"] = task_id
-        entry["task"]["created_at"] = created_at
-        self.save(entry)
-
-    def test_due_returns_only_entries_due_today_or_earlier(self):
-        self.save_created("LOY-1", "2026-10-10T10:00:00+00:00")  # due 2026-10-13
-        self.save_created("LOY-2", "2026-10-18T10:00:00+00:00")  # due 2026-10-21
-        self.save_created("LOY-3", "2026-10-19T10:00:00+00:00")  # due 2026-10-22
-
-        due = store.due_entries(dt.date(2026, 10, 21))
-
-        self.assertEqual([entry["task"]["id"] for _, entry in due], ["LOY-1", "LOY-2"])
-        self.assertEqual(store.due_entries(dt.date(2026, 10, 12)), [])
-
-    def test_due_filters_by_project(self):
-        self.save_created("LOY-1", "2026-10-10T10:00:00+00:00")
-        self.assertEqual(store.due_entries(dt.date(2026, 10, 21), project="billing"), [])
-
 
 class CliTests(StoreTestCase):
-    def test_save_then_show_list_due(self):
+    def test_save_then_show_list(self):
         saved = self.run_cli("save", str(EXAMPLE))
         self.assertEqual(saved.returncode, 0, saved.stderr)
         self.assertIn("saved LOY-214 (new: +4 decisions, +2 questions, +4 quiz)", saved.stdout)
@@ -352,12 +322,7 @@ class CliTests(StoreTestCase):
 
         listed = self.run_cli("list")
         self.assertIn("LOY-214", listed.stdout)
-        self.assertIn("due 2026-10-17", listed.stdout)
-
-        due = self.run_cli("due", "--today", "2026-10-16")
-        self.assertIn("nothing due", due.stdout)
-        due = self.run_cli("due", "--today", "2026-10-17")
-        self.assertIn("LOY-214", due.stdout)
+        self.assertIn("re-read 2026-10-17", listed.stdout)
 
     def test_validate_exits_nonzero_with_errors(self):
         entry = example()
@@ -374,8 +339,51 @@ class CliTests(StoreTestCase):
     def test_home_creates_tmp(self):
         result = self.run_cli("home")
         self.assertEqual(result.returncode, 0)
-        self.assertIn(str(self.home / "tmp"), result.stdout)
+        self.assertIn("store: " + str(self.home), result.stdout)
+        self.assertIn("tmp:   " + str(self.home / "tmp"), result.stdout)
         self.assertTrue((self.home / "tmp").is_dir())
+
+
+class RootTests(StoreTestCase):
+    def setUp(self):
+        super().setUp()
+        self._tree = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tree.cleanup)
+        self.tree = Path(self._tree.name).resolve()
+
+    def test_root_walks_up_to_git_folder(self):
+        (self.tree / ".git").mkdir()
+        start = self.tree / "a" / "b"
+        start.mkdir(parents=True)
+        self.assertEqual(store.project_root(start), self.tree)
+
+    def test_root_accepts_git_file(self):
+        worktree = self.tree / "wt"
+        (worktree / "src").mkdir(parents=True)
+        (worktree / ".git").write_text("gitdir: x\n", encoding="utf-8")
+        self.assertEqual(store.project_root(worktree / "src"), worktree)
+
+    def test_root_without_git_is_start(self):
+        start = self.tree / "plain"
+        start.mkdir()
+        if any((parent / ".git").exists() for parent in self.tree.parents):
+            self.skipTest("an ancestor of the temp dir is a git repo")
+        self.assertEqual(store.project_root(start), start)
+
+    def test_home_env_is_the_store(self):
+        self.assertEqual(store.store_dir(), self.home)
+        self.assertEqual(store.lessons_dir(), self.home / "lessons")
+        self.assertEqual(store.tmp_dir(), self.home / "tmp")
+
+    def test_first_save_writes_gitignore(self):
+        self.save(example())
+        self.assertEqual((self.home / ".gitignore").read_text(encoding="utf-8"), "*\n")
+
+    def test_deleted_gitignore_is_restored_on_next_write(self):
+        self.save(example())
+        (self.home / ".gitignore").unlink()
+        self.save(example())
+        self.assertEqual((self.home / ".gitignore").read_text(encoding="utf-8"), "*\n")
 
 
 def entry_no_interview():

@@ -5,13 +5,17 @@ Standard library only, Python 3.9+. The entry shape is defined in
 schema/entry.schema.json; the validation below mirrors it by hand and must be
 kept in sync with it.
 
-    store.py save <entry.json>      validate, upsert, render .md, print the saved paths
+Everything lives in <project root>/.learning-log/, which ignores itself in git.
+The project root is the first folder above the current directory that holds
+.git, otherwise the current directory. LEARNING_LOG_HOME (tests only) names
+the store folder itself.
+
+    store.py save <entry.json>      validate, upsert, render, print the saved paths
     store.py validate <entry.json>  validate only, exit 1 with clear errors
-    store.py list [--project P]     one line per entry: date, project, id, title, due
-    store.py due [--project P]      entries due for review today or earlier
-    store.py show <task-id>         print the rendered Markdown
+    store.py list                   one line per lesson: date, id, title, re-read date
+    store.py show <task-id>         print the lesson as plain text
     store.py interview-add <task-id> <items.json>  append interview items to a saved entry
-    store.py home                   print the storage root and the temp dir for drafts
+    store.py home                   print the store folder and the temp dir for drafts
 """
 
 import argparse
@@ -95,43 +99,78 @@ class EntryError(Exception):
 # ---------------------------------------------------------------- paths
 
 
-def home():
+STORE_NAME = ".learning-log"
+GITIGNORE_TEXT = "*\n"
+
+
+def project_root(start=None):
+    """The first folder at or above start (default: cwd) that holds .git, else start."""
+    start = Path(start or Path.cwd()).resolve()
+    for folder in (start,) + tuple(start.parents):
+        if (folder / ".git").exists():
+            return folder
+    return start
+
+
+def path_root():
+    """The folder that entry file paths are relative to."""
+    return Path.cwd().resolve() if os.environ.get("LEARNING_LOG_HOME") else project_root()
+
+
+def store_dir():
     override = os.environ.get("LEARNING_LOG_HOME")
-    return Path(override).expanduser() if override else Path.home() / ".learning-log"
+    return Path(override).expanduser() if override else project_root() / STORE_NAME
 
 
-def entries_dir():
-    return home() / "entries"
+def lessons_dir():
+    return store_dir() / "lessons"
 
 
 def tmp_dir():
-    return home() / "tmp"
+    return store_dir() / "tmp"
 
 
-def entry_paths(project, task_id):
-    base = entries_dir() / project / task_id
+def ensure_store():
+    """Create the store folder and make sure git ignores all of it."""
+    folder = store_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    gitignore = folder / ".gitignore"
+    if not gitignore.exists() or gitignore.read_text(encoding="utf-8") != GITIGNORE_TEXT:
+        _write_atomic(gitignore, GITIGNORE_TEXT)
+    return folder
+
+
+def display_path(path):
+    """path relative to the project, with forward slashes, or absolute when outside it."""
+    path = Path(path).resolve()
+    try:
+        return path.relative_to(path_root()).as_posix()
+    except ValueError:
+        return str(path)
+
+
+def entry_paths(task_id):
+    base = lessons_dir() / task_id
     return base.with_suffix(".json"), base.with_suffix(".md")
 
 
 def find_entry(task_id):
     """Return the stored JSON path for a task id, matched case-insensitively, or None."""
-    root = entries_dir()
+    root = lessons_dir()
     if not root.is_dir():
         return None
     wanted = task_id.casefold()
-    for path in sorted(root.glob("*/*.json")):
+    for path in sorted(root.glob("*.json")):
         if path.stem.casefold() == wanted:
             return path
     return None
 
 
-def iter_entries(project=None):
-    root = entries_dir()
+def iter_entries():
+    root = lessons_dir()
     if not root.is_dir():
         return
-    for path in sorted(root.glob("*/*.json")):
-        if project and path.parent.name != project:
-            continue
+    for path in sorted(root.glob("*.json")):
         yield path, load_json(path)
 
 
@@ -465,7 +504,8 @@ def save(src, now=None):
 
     now = now or dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
     task = incoming["task"]
-    json_path, md_path = entry_paths(task["project"], task["id"])
+    ensure_store()
+    json_path, md_path = entry_paths(task["id"])
     existing_path = find_entry(task["id"])
 
     notes = []
@@ -476,9 +516,6 @@ def save(src, now=None):
         entry, added = _new_entry(incoming, now)
         status = "new"
     else:
-        if existing_path.parent.name != task["project"]:
-            raise EntryError(["task.id: %s is already saved under project %r (%s); use a different id or the same project"
-                              % (task["id"], existing_path.parent.name, existing_path)])
         json_path, md_path = existing_path, existing_path.with_suffix(".md")
         existing = load_json(existing_path)
         entry, added = _merge(existing, incoming)
@@ -526,9 +563,11 @@ def add_interview(task_id, src, now=None):
     if errors:
         raise EntryError(errors)
 
+    ensure_store()
     json_path = find_entry(task_id)
     if json_path is None:
-        raise EntryError(["%s: no entry with this task id in %s; save the lesson first" % (task_id, entries_dir())])
+        raise EntryError(["%s: no entry with this task id in %s; save the lesson first"
+                          % (task_id, display_path(lessons_dir()))])
     md_path = json_path.with_suffix(".md")
     entry = load_json(json_path)
 
@@ -770,21 +809,11 @@ def _fence_for(text):
 # ---------------------------------------------------------------- queries
 
 
-def due_entries(today, project=None):
-    result = []
-    for path, entry in iter_entries(project):
-        review = entry.get("review") or {}
-        if review.get("due") and review["due"] <= today.isoformat():
-            result.append((path, entry))
-    result.sort(key=lambda pair: (pair[1]["review"]["due"], pair[1]["task"]["id"]))
-    return result
-
-
 def summary_line(entry):
     task = entry["task"]
     created = parse_datetime(task["created_at"]).date().isoformat() if task.get("created_at") else "----------"
     due = (entry.get("review") or {}).get("due", "-")
-    return "%s  %-16s  %-24s  %s  (due %s)" % (created, task["project"], task["id"], task["title"], due)
+    return "%s  %-24s  %s  (re-read %s)" % (created, task["id"], task["title"], due)
 
 
 # ---------------------------------------------------------------- CLI
@@ -832,19 +861,9 @@ def _cmd_validate(args):
 
 
 def _cmd_list(args):
-    rows = sorted(iter_entries(args.project), key=lambda pair: pair[1]["task"].get("created_at", ""), reverse=True)
+    rows = sorted(iter_entries(), key=lambda pair: pair[1]["task"].get("created_at", ""), reverse=True)
     if not rows:
-        print("no entries yet in %s" % entries_dir())
-    for _, entry in rows:
-        print(summary_line(entry))
-    return 0
-
-
-def _cmd_due(args):
-    today = dt.date.fromisoformat(args.today) if args.today else dt.date.today()
-    rows = due_entries(today, args.project)
-    if not rows:
-        print("nothing due for review")
+        print("no lessons yet in %s" % display_path(lessons_dir()))
     for _, entry in rows:
         print(summary_line(entry))
     return 0
@@ -853,16 +872,17 @@ def _cmd_due(args):
 def _cmd_show(args):
     path = find_entry(args.task_id)
     if path is None:
-        raise EntryError(["%s: no entry with this task id in %s" % (args.task_id, entries_dir())])
+        raise EntryError(["%s: no entry with this task id in %s" % (args.task_id, display_path(lessons_dir()))])
     md_path = path.with_suffix(".md")
     sys.stdout.write(md_path.read_text(encoding="utf-8") if md_path.exists() else render_markdown(load_json(path)))
     return 0
 
 
 def _cmd_home(args):
+    ensure_store()
     tmp_dir().mkdir(parents=True, exist_ok=True)
-    print("home: %s" % home())
-    print("tmp:  %s" % tmp_dir())
+    print("store: %s" % store_dir())
+    print("tmp:   %s" % tmp_dir())
     return 0
 
 
@@ -879,14 +899,8 @@ def build_parser():
     p.add_argument("--stored", action="store_true", help="skip per-run count limits (for merged entries)")
     p.set_defaults(func=_cmd_validate)
 
-    p = sub.add_parser("list", help="one line per entry")
-    p.add_argument("--project")
+    p = sub.add_parser("list", help="one line per lesson")
     p.set_defaults(func=_cmd_list)
-
-    p = sub.add_parser("due", help="entries due for review today or earlier")
-    p.add_argument("--project")
-    p.add_argument("--today", help="pretend today is YYYY-MM-DD")
-    p.set_defaults(func=_cmd_due)
 
     p = sub.add_parser("show", help="print the rendered Markdown")
     p.add_argument("task_id")
