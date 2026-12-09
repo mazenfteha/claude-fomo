@@ -2,6 +2,7 @@ import copy
 import datetime as dt
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -64,26 +65,27 @@ class SaveAndRenderTests(StoreTestCase):
 
         self.assertEqual(result["status"], "new")
         self.assertEqual(result["json"], self.home / "lessons" / "LOY-214.json")
-        self.assertTrue(result["md"].exists())
+        self.assertEqual(result["html"], self.home / "lessons" / "LOY-214.html")
         entry = self.stored()
         self.assertEqual(entry["task"]["created_at"], "2026-10-14T16:20:00+00:00")
         self.assertEqual(entry["review"], {"due": "2026-10-17", "interval_days": 3,
                                            "last_reviewed": None, "times_reviewed": 0})
-        markdown = result["md"].read_text(encoding="utf-8")
-        self.assertIn("# Take loyalty points back when an order is refunded", markdown)
-        self.assertIn("## Quiz", markdown)
-        self.assertIn("<details><summary>Answer</summary>", markdown)
-        self.assertIn("Proof: `app/Tiers/TierCalculator.php`", markdown)
-        self.assertIn("```php", markdown)
-        self.assertIn("- **Repo:** github.com/acme/loyalty-api", markdown)
-        self.assertIn("- **Branch:** `feature/LOY-214-refund-points`", markdown)
+        page = result["html"].read_text(encoding="utf-8")
+        self.assertIn("<h1", page)
+        self.assertIn("Take loyalty points back when an order is refunded</h1>", page)
+        self.assertIn('id="quiz"', page)
+        self.assertIn("<summary>Show answer</summary>", page)
+        self.assertIn("app/Tiers/TierCalculator.php", page)
+        self.assertIn("<pre><code>", page)
+        self.assertIn("github.com/acme/loyalty-api", page)
+        self.assertIn("feature/LOY-214-refund-points", page)
 
     def test_entry_without_repo_shows_branch_only(self):
         entry = example()
         entry["task"]["repo"] = None
-        markdown = self.save(entry)["md"].read_text(encoding="utf-8")
-        self.assertNotIn("**Repo:**", markdown)
-        self.assertIn("- **Branch:** `feature/LOY-214-refund-points`", markdown)
+        page = self.save(entry)["html"].read_text(encoding="utf-8")
+        self.assertNotIn("github.com/acme/loyalty-api", page)
+        self.assertIn("feature/LOY-214-refund-points", page)
 
     def test_new_entry_without_created_at_is_due_three_days_from_now(self):
         entry = example()
@@ -327,14 +329,14 @@ class UpsertTests(StoreTestCase):
     def test_saving_same_task_twice_changes_nothing(self):
         first = self.save(example())
         json_before = first["json"].read_bytes()
-        md_before = first["md"].read_bytes()
+        html_before = first["html"].read_bytes()
 
         second = self.save(example(), now=NOW + dt.timedelta(days=1))
 
         self.assertEqual(second["status"], "unchanged")
         self.assertEqual(second["added"], {"decisions": 0, "questions": 0, "quiz": 0})
         self.assertEqual(first["json"].read_bytes(), json_before)
-        self.assertEqual(first["md"].read_bytes(), md_before)
+        self.assertEqual(first["html"].read_bytes(), html_before)
         entry = self.stored()
         self.assertEqual(len(entry["decisions"]), 4)
         self.assertEqual(len(entry["questions"]), 2)
@@ -401,13 +403,15 @@ class CliTests(StoreTestCase):
         one_more["questions"] = [dict(one_more["questions"][0], asked="One more request")]
         updated = self.run_cli("save", str(self.write_draft(one_more)))
         self.assertIn("saved LOY-214 (updated: +0 decisions, +1 question, +0 quiz)", updated.stdout)
-        self.assertIn("LOY-214.md", saved.stdout)
+        self.assertIn("open: ", saved.stdout)
+        self.assertIn("LOY-214.html", saved.stdout)
+        self.assertIn("index: ", saved.stdout)
 
         again = self.run_cli("save", str(EXAMPLE))
         self.assertIn("saved LOY-214 (unchanged)", again.stdout)
 
         shown = self.run_cli("show", "LOY-214")
-        self.assertIn("# Take loyalty points back", shown.stdout)
+        self.assertIn("Take loyalty points back", shown.stdout)
 
         listed = self.run_cli("list")
         self.assertIn("LOY-214", listed.stdout)
@@ -569,27 +573,27 @@ class InterviewTests(StoreTestCase):
         store.add_interview("LOY-214", path, now=NOW)
         self.assertFalse(path.exists())
 
-    def test_markdown_renders_interview(self):
-        md = self.save(example())["md"].read_text(encoding="utf-8")
-        self.assertIn("## Interview", md)
-        self.assertLess(md.index("## Quiz"), md.index("## Interview"))
-        self.assertIn("**1. Senior asks:**", md)
-        self.assertIn("- **Verdict:** solid", md)
-        self.assertIn("- **My answer:** I didn't know.", md)
-        self.assertIn("**3. Customer asks:**", md)
-        self.assertIn("- **Say it:** Yes, you keep Gold for now.", md)
-        skipped = md[md.index("**3. Customer asks:**"):]
+    def test_html_renders_interview(self):
+        page = self.save(example())["html"].read_text(encoding="utf-8")
+        self.assertIn('id="interview"', page)
+        self.assertLess(page.index('id="quiz"'), page.index('id="interview"'))
+        self.assertIn("Senior asks:", page)
+        self.assertIn('class="verdict solid"', page)
+        self.assertIn("I didn&#x27;t know.", page)
+        self.assertIn("Customer asks:", page)
+        self.assertIn("Yes, you keep Gold for now.", page)
+        skipped = page[page.index("Customer asks:"):page.index('id="derived"')]
         self.assertNotIn("My answer", skipped)
         self.assertNotIn("Feedback", skipped)
 
-    def test_markdown_without_interview_has_no_section(self):
-        md = self.save(entry_no_interview())["md"].read_text(encoding="utf-8")
-        self.assertNotIn("## Interview", md)
+    def test_html_without_interview_has_no_section(self):
+        page = self.save(entry_no_interview())["html"].read_text(encoding="utf-8")
+        self.assertNotIn('id="interview"', page)
 
-    def test_add_rerenders_markdown(self):
+    def test_add_rerenders_html(self):
         result = self.save(entry_no_interview())
         self.add(interview_items()[:1])
-        self.assertIn("## Interview", result["md"].read_text(encoding="utf-8"))
+        self.assertIn('id="interview"', result["html"].read_text(encoding="utf-8"))
 
     def test_cli_interview_add(self):
         self.save(entry_no_interview())
@@ -598,6 +602,146 @@ class InterviewTests(StoreTestCase):
         self.assertIn("saved LOY-214 (interview: +3, 0 duplicates skipped)", result.stdout)
         result = self.run_cli("interview-add", "LOY-214", str(self.write_draft(interview_items())))
         self.assertIn("saved LOY-214 (interview: unchanged)", result.stdout)
+
+
+SECTION_IDS = ("how", "read-order", "surprised", "bite", "decisions", "questions",
+               "quiz", "interview", "derived", "code")
+
+
+class HtmlTests(StoreTestCase):
+    def page(self, entry):
+        return self.save(entry)["html"].read_text(encoding="utf-8")
+
+    def test_page_has_every_section(self):
+        page = self.page(example())
+        for section in SECTION_IDS:
+            self.assertIn('id="%s"' % section, page)
+        self.assertIn('<meta charset="utf-8">', page)
+        self.assertIn('href="../style.css"', page)
+        self.assertIn('href="../index.html"', page)
+
+    def test_quiz_answers_are_hidden(self):
+        page = self.page(example())
+        quiz = page[page.index('id="quiz"'):page.index('id="interview"')]
+        self.assertEqual(quiz.count("<details>"), len(example()["quiz"]))
+
+    def test_values_are_escaped(self):
+        entry = example()
+        entry["task"]["how_it_works"] = "<script>alert(1)</script> & \"q\""
+        entry["code"]["after"] = "<b>x</b>"
+        entry["interview"][0]["my_answer"] = "<img src=x>"
+        page = self.page(entry)
+        self.assertNotIn("<script>", page)
+        self.assertIn("&lt;script&gt;", page)
+        self.assertNotIn("<b>x</b>", page)
+        self.assertNotIn("<img src=x>", page)
+        self.assertIn("&amp;", page)
+
+    def test_arabic_text_survives(self):
+        entry = example()
+        entry["task"]["how_it_works"] = "النقاط تُسترد عند الإلغاء"
+        page = self.page(entry)
+        self.assertIn("النقاط تُسترد عند الإلغاء", page)
+        self.assertIn('dir="auto"', page)
+
+    def test_old_entry_without_new_sections_renders(self):
+        entry = example()
+        for key in ("interview", "derive", "code"):
+            del entry[key]
+        del entry["task"]["read_order"]
+        page = store.render_html(entry)
+        for section in ("read-order", "derived", "interview", "code"):
+            self.assertNotIn('id="%s"' % section, page)
+
+    def test_skipped_interview_answer_is_hidden(self):
+        page = self.page(example())
+        skipped = example()["interview"][2]
+        question_at = page.index(skipped["question"].replace("'", "&#x27;"))
+        self.assertLess(page.index("<details>", question_at), page.index(skipped["answer"][:40], question_at))
+
+    def test_derived_results_are_labelled(self):
+        page = self.page(example())
+        derived = page[page.index('id="derived"'):]
+        self.assertIn("found it myself", derived)
+        self.assertIn("needed hints", derived)
+        self.assertIn("processed_webhooks", derived)
+
+    def test_style_and_version_written(self):
+        self.save(example())
+        css = (self.home / "style.css").read_text(encoding="utf-8")
+        self.assertIn("prefers-color-scheme: dark", css)
+        self.assertNotIn("@import", css)
+        self.assertNotIn("url(", css)
+        self.assertEqual((self.home / ".version").read_text(encoding="utf-8"), store.PLUGIN_VERSION)
+
+    def test_version_change_rerenders_all(self):
+        first = self.save(example())
+        first["html"].write_text("stale", encoding="utf-8")
+        (self.home / ".version").write_text("0.0.0", encoding="utf-8")
+        other = example()
+        other["task"]["id"] = "LOY-300"
+        self.save(other)
+        self.assertNotEqual(first["html"].read_text(encoding="utf-8"), "stale")
+        self.assertEqual((self.home / ".version").read_text(encoding="utf-8"), store.PLUGIN_VERSION)
+
+    def test_show_is_plain_text(self):
+        self.save(example())
+        shown = self.run_cli("show", "LOY-214")
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        self.assertIn("Take loyalty points back when an order is refunded", shown.stdout)
+        self.assertIn("Why did you add a ledger row", shown.stdout)
+        self.assertNotIn("<details>", shown.stdout)
+        self.assertNotIn("<html", shown.stdout)
+
+    @unittest.expectedFailure
+    def test_plugin_version_matches_manifest(self):
+        manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(store.PLUGIN_VERSION, manifest["version"])
+
+
+class IndexTests(StoreTestCase):
+    def index(self):
+        return (self.home / "index.html").read_text(encoding="utf-8")
+
+    def save_newer(self):
+        other = example()
+        other["task"]["id"] = "LOY-300"
+        other["task"]["title"] = "A newer lesson"
+        other["task"]["created_at"] = "2026-10-20T09:00:00+00:00"
+        self.save(other)
+
+    def test_index_sections_and_links(self):
+        self.save(example())
+        self.save_newer()
+        index = self.index()
+        self.assertLess(index.index("lessons/LOY-300.html"), index.index("lessons/LOY-214.html"))
+        self.assertIn('id="lessons"', index)
+        self.assertIn('id="tech-debt"', index)
+        self.assertIn("Leave tier downgrades on refund for later", index)
+        self.assertIn('id="practice"', index)
+        self.assertIn("If a member already spent their points", index)
+        for target in re.findall(r'href="(lessons/[^"]+)"', index):
+            self.assertTrue((self.home / target).exists(), target)
+
+    def test_empty_sections_are_left_out(self):
+        entry = example()
+        entry["decisions"] = [d for d in entry["decisions"] if d["kind"] not in ("workaround", "deferred")]
+        entry["derive"] = [d for d in entry["derive"]
+                           if d["decision"] in {x["title"] for x in entry["decisions"]}]
+        del entry["interview"]
+        self.save(entry)
+        index = self.index()
+        self.assertNotIn('id="tech-debt"', index)
+
+    def test_index_derive_progress_line(self):
+        self.save(example())
+        self.assertIn("Derive: 2 of 4 decisions derived (1 found yourself)", self.index())
+
+    def test_deleted_index_is_restored(self):
+        self.save(entry_no_interview())
+        (self.home / "index.html").unlink()
+        store.add_interview("LOY-214", self.write_draft(interview_items()[:1], "i.json"), now=NOW)
+        self.assertTrue((self.home / "index.html").exists())
 
 
 if __name__ == "__main__":

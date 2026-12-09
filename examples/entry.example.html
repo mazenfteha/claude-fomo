@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Take loyalty points back when an order is refunded</title>
+<style>
+:root {
+  --bg: #fbfaf7; --card: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --line: #e4e1da;
+  --accent: #2f5bd3; --code-bg: #f1efe9;
+  --solid: #1f7a4d; --partial: #a86a00; --missed: #b3261e; --skipped: #6b6b70;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141416; --card: #1d1d21; --text: #ececf0; --muted: #9a9aa3; --line: #2e2e34;
+    --accent: #8aa8ff; --code-bg: #26262c;
+    --solid: #5fd39a; --partial: #f0b44c; --missed: #ff8a80; --skipped: #9a9aa3;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Naskh Arabic", sans-serif;
+}
+main { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+nav a, a { color: var(--accent); }
+header { border-bottom: 1px solid var(--line); margin-bottom: 1.5rem; padding-bottom: 1rem; }
+.eyebrow { color: var(--muted); font-size: .85rem; letter-spacing: .04em; margin: 0; text-transform: uppercase; }
+h1 { font-size: 1.7rem; line-height: 1.25; margin: .25rem 0 .75rem; }
+h2 { font-size: 1.15rem; margin: 2rem 0 .75rem; }
+h3 { font-size: 1.05rem; margin: 0 0 .25rem; }
+.meta { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: 0; }
+.meta div { display: flex; gap: .4rem; }
+.meta dt { color: var(--muted); }
+.meta dd { margin: 0; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin: .75rem 0; padding: .9rem 1rem; }
+.card p { margin: .35rem 0; }
+.tag, .files, .date, .due { color: var(--muted); font-size: .9rem; }
+code { background: var(--code-bg); border-radius: 4px; font-size: .9em; padding: .1em .3em; overflow-wrap: anywhere; }
+pre { background: var(--code-bg); border-radius: 8px; overflow-x: auto; padding: .75rem 1rem; }
+pre code { background: none; padding: 0; }
+details { margin-top: .5rem; }
+summary { color: var(--accent); cursor: pointer; font-weight: 600; }
+.verdict, .result { border-radius: 999px; font-size: .8rem; font-weight: 600; padding: .1rem .55rem; border: 1px solid currentColor; }
+.solid, .found { color: var(--solid); }
+.partial, .hinted { color: var(--partial); }
+.missed, .told { color: var(--missed); }
+.skipped { color: var(--skipped); }
+ul.lessons { list-style: none; padding: 0; }
+ul.lessons li { border-bottom: 1px solid var(--line); padding: .5rem 0; }
+</style>
+</head>
+<body>
+<main>
+<header>
+<p class="eyebrow">LOY-214</p>
+<h1 dir="auto">Take loyalty points back when an order is refunded</h1>
+<dl class="meta"><div><dt>Repo</dt><dd dir="auto">github.com/acme/loyalty-api</dd></div><div><dt>Branch</dt><dd dir="auto">feature/LOY-214-refund-points</dd></div><div><dt>Stack</dt><dd dir="auto">PHP, Laravel, PostgreSQL, Stripe webhooks</dd></div><div><dt>Layers</dt><dd dir="auto">business logic, architecture</dd></div><div><dt>Risk</dt><dd dir="auto">high</dd></div><div><dt>Logged</dt><dd dir="auto">2026-10-14</dd></div></dl>
+</header>
+<section id="how">
+<h2>How it works</h2>
+<p dir="auto">When Stripe sends charge.refunded, RefundOrderPoints writes a negative refund_reversal row to points_ledger that links back to the order. A balance is never a number I edit: PointsBalance::for() sums the member&#x27;s ledger rows. A partial refund reverses points in proportion to the refunded amount, rounded down. If the member already spent those points, the reversal stops at their current balance and the rest is stored on the row as unrecovered_points for finance.</p>
+</section>
+<section id="read-order">
+<h2>Read it in this order</h2>
+<ol>
+<li><code>app/Http/Controllers/StripeWebhookController.php::handleChargeRefunded</code> <span dir="auto">Receives the refund and treats a duplicate as already handled</span></li>
+<li><code>app/Points/RefundOrderPoints.php</code> <span dir="auto">Works out how many points to reverse and writes the ledger row</span></li>
+<li><code>app/Points/PointsBalance.php::for</code> <span dir="auto">Sums the ledger into a member&#x27;s balance</span></li>
+</ol>
+</section>
+<section id="surprised">
+<h2>What surprised me</h2>
+<p dir="auto">Tiers read lifetime earned points, not the current balance. So a refund lowers my member&#x27;s balance but never drops them from Gold to Silver.</p>
+</section>
+<section id="bite">
+<h2>What could bite again</h2>
+<p dir="auto">Stripe retries webhooks and can send the same refund twice. Only the unique index on points_ledger.source_refund_id stops a second reversal; a check in PHP alone races when two workers pick up the retries together.</p>
+</section>
+<section id="decisions">
+<h2>Decisions</h2>
+<article class="card">
+<h3 dir="auto">Reverse points with a ledger row, not by editing the balance</h3>
+<p class="tag">architecture &middot; hard to reverse</p>
+<p dir="auto"><strong>Chose:</strong> Insert a negative refund_reversal row in points_ledger, linked to the order and the Stripe refund.</p>
+<p><strong>Rejected:</strong></p>
+<ul>
+<li dir="auto">UPDATE members.points_balance directly</li>
+<li dir="auto">Soft-delete the original earn row</li>
+</ul>
+<p dir="auto"><strong>Why:</strong> The ledger stays append-only, so support can see why a balance changed and finance can reconcile per order. Soft-deleting the earn row would hide points that were already spent.</p>
+<p dir="auto"><strong>Impact:</strong> Every balance read is a SUM over the ledger, so the member_id index on points_ledger has to stay.</p>
+<p class="files"><code>app/Points/RefundOrderPoints.php</code> <code>app/Points/PointsBalance.php</code></p>
+</article>
+<article class="card">
+<h3 dir="auto">Stop the reversal at zero instead of allowing a negative balance</h3>
+<p class="tag">product &middot; reversible</p>
+<p dir="auto"><strong>Chose:</strong> Reverse at most the member&#x27;s current balance and record the shortfall as unrecovered_points.</p>
+<p><strong>Rejected:</strong></p>
+<ul>
+<li dir="auto">Allow negative balances and block redemptions until they are paid back</li>
+<li dir="auto">Hold the refund until the member returns the points</li>
+</ul>
+<p dir="auto"><strong>Why:</strong> Product&#x27;s rule is that loyalty points never block a refund, and negative balances confused members in the old app.</p>
+<p dir="auto"><strong>Impact:</strong> A member who spends points and then refunds keeps that value. Finance sees it in unrecovered_points.</p>
+<p class="files"><code>app/Points/RefundOrderPoints.php</code></p>
+</article>
+<article class="card">
+<h3 dir="auto">Make the refund webhook idempotent with a unique index</h3>
+<p class="tag">architecture &middot; reversible</p>
+<p dir="auto"><strong>Chose:</strong> Add a unique index on points_ledger.source_refund_id and treat a duplicate-key error as already handled.</p>
+<p><strong>Rejected:</strong></p>
+<ul>
+<li dir="auto">A Redis lock around the webhook handler</li>
+<li dir="auto">Check for an existing row in PHP before inserting</li>
+</ul>
+<p dir="auto"><strong>Why:</strong> The database enforces it across all queue workers. A check-then-insert in PHP lets two retries both pass the check.</p>
+<p class="files"><code>database/migrations/2026_10_14_120000_add_refund_columns_to_points_ledger.php</code> <code>app/Http/Controllers/StripeWebhookController.php</code></p>
+</article>
+<article class="card">
+<h3 dir="auto">Leave tier downgrades on refund for later</h3>
+<p class="tag">deferred &middot; reversible</p>
+<p dir="auto"><strong>Chose:</strong> Tiers keep using lifetime earned points; a refund does not change a member&#x27;s tier for now.</p>
+<p><strong>Rejected:</strong></p>
+<ul>
+<li dir="auto">Recalculate the tier on every refund</li>
+</ul>
+<p dir="auto"><strong>Why:</strong> Downgrading mid-year needs a product rule and a member email that don&#x27;t exist yet. Tracked as LOY-231.</p>
+<p class="files"><code>app/Tiers/TierCalculator.php</code></p>
+</article>
+</section>
+<section id="questions">
+<h2>Questions</h2>
+<article class="card">
+<p dir="auto"><strong>I asked:</strong> Make refunds take the points back from the member.</p>
+<p dir="auto"><strong>I should have asked:</strong> What should happen to points on a partial refund, and when the member has already spent them?</p>
+<p dir="auto"><strong>How I drove it (3/5):</strong> I pointed straight at StripeWebhookController, which saved time. I didn&#x27;t mention partial refunds, so the first version took back all 200 points for a $10 refund on a $100 order and had to be redone.</p>
+</article>
+<article class="card">
+<p dir="auto"><strong>I asked:</strong> Is this safe if Stripe sends the same webhook twice?</p>
+<p dir="auto"><strong>I should have asked:</strong> Show me the test that replays the same refund webhook twice and checks the balance.</p>
+<p dir="auto"><strong>How I drove it (5/5):</strong> Asking about retries before merging caught a double-reversal bug. Next time I&#x27;ll ask for the test that proves it, not only the explanation.</p>
+</article>
+</section>
+<section id="quiz">
+<h2>Quiz</h2>
+<article class="card">
+<p dir="auto"><strong>1. Predict.</strong> A member earned 200 points on a $100 order, spent 150 of them, then gets a $50 refund. What happens to their points?</p>
+<details>
+<summary>Show answer</summary>
+<p dir="auto">Half the order is refunded, so 100 points should go back. Their balance is only 50, so 50 are reversed, 50 are stored as unrecovered_points, and the balance ends at 0.</p>
+<p class="files">Proof: <code>app/Points/RefundOrderPoints.php</code></p>
+</details>
+</article>
+<article class="card">
+<p dir="auto"><strong>2. Why.</strong> Why does a refund add a ledger row instead of lowering points_balance?</p>
+<details>
+<summary>Show answer</summary>
+<p dir="auto">The ledger is append-only, so every change to a balance has a row that says why and which order caused it. Editing the number would lose that history and break finance reconciliation.</p>
+<p class="files">Proof: <code>app/Points/PointsBalance.php</code></p>
+</details>
+</article>
+<article class="card">
+<p dir="auto"><strong>3. Where.</strong> What stops a retried refund webhook from taking the points back twice?</p>
+<details>
+<summary>Show answer</summary>
+<p dir="auto">The unique index on points_ledger.source_refund_id. The second insert fails with a duplicate-key error, and the webhook controller treats that as already handled.</p>
+<p class="files">Proof: <code>database/migrations/2026_10_14_120000_add_refund_columns_to_points_ledger.php</code></p>
+</details>
+</article>
+<article class="card">
+<p dir="auto"><strong>4. Trap.</strong> A member refunds the order that got them to Gold. Do they drop back to Silver?</p>
+<details>
+<summary>Show answer</summary>
+<p dir="auto">No. TierCalculator reads lifetime earned points, which a refund doesn&#x27;t change. Downgrading on refund is deferred to LOY-231.</p>
+<p class="files">Proof: <code>app/Tiers/TierCalculator.php</code></p>
+</details>
+</article>
+</section>
+<section id="interview">
+<h2>Interview</h2>
+<article class="card">
+<p dir="auto"><strong>1. Senior asks:</strong> Why did you add a ledger row for the refund instead of just lowering the member&#x27;s balance?</p>
+<p><span class="verdict solid">Solid</span></p>
+<p dir="auto"><strong>My answer:</strong> Because the balance is the sum of the ledger, so every change needs its own row. That way finance can see which refund took the points back.</p>
+<p dir="auto"><strong>Feedback:</strong> Right on both counts. You could add that editing the number would also break the reconciliation finance already runs on the ledger.</p>
+<p dir="auto"><strong>Answer:</strong> The ledger is append-only and PointsBalance::for() sums it, so a refund is a negative refund_reversal row linked to the order. Editing the balance would lose that history.</p>
+<p class="files"><code>app/Points/PointsBalance.php</code></p>
+<p dir="auto"><strong>Say it:</strong> Balances are computed from an append-only ledger, so a refund adds a negative row that points back to the order. Nothing gets edited, and finance can trace every point.</p>
+</article>
+<article class="card">
+<p dir="auto"><strong>2. PM asks:</strong> If a member already spent their points and then gets refunded, what does finance see?</p>
+<p><span class="verdict missed">Missed</span></p>
+<p dir="auto"><strong>My answer:</strong> I didn&#x27;t know.</p>
+<p dir="auto"><strong>Feedback:</strong> This is the case finance will ask about first. You don&#x27;t need the code, just the rule: we never go below zero, and we record what we couldn&#x27;t take back.</p>
+<p dir="auto"><strong>Answer:</strong> The reversal stops at the member&#x27;s current balance. The rest is stored on the ledger row as unrecovered_points, so finance can report it.</p>
+<p class="files"><code>app/Points/RefundOrderPoints.php</code></p>
+<p dir="auto"><strong>Say it:</strong> We take back what the member still has and never go negative. Anything we couldn&#x27;t recover is stored as unrecovered_points for finance.</p>
+</article>
+<article class="card">
+<p dir="auto"><strong>3. Customer asks:</strong> I refunded the order that made me Gold. Am I still Gold?</p>
+<p><span class="verdict skipped">Skipped</span></p>
+<details>
+<summary>Show answer</summary>
+<p dir="auto"><strong>Answer:</strong> Yes. TierCalculator uses lifetime earned points, which a refund doesn&#x27;t change. Downgrading on refund is deferred to LOY-231.</p>
+<p class="files"><code>app/Tiers/TierCalculator.php</code></p>
+<p dir="auto"><strong>Say it:</strong> Yes, you keep Gold for now. Tiers use lifetime earned points, and a refund doesn&#x27;t lower those yet.</p>
+</details>
+</article>
+</section>
+<section id="derived">
+<h2>Derived</h2>
+<ul>
+<li dir="auto">Reverse points with a ledger row, not by editing the balance: <span class="result found">found it myself</span></li>
+<li dir="auto">Make the refund webhook idempotent with a unique index: <span class="result hinted">needed hints</span><br><strong>Better idea:</strong> Store Stripe&#x27;s event id in a processed_webhooks table, so every webhook type gets the same protection, not only refunds.</li>
+</ul>
+</section>
+<section id="code">
+<h2>Code</h2>
+<p class="files"><code>app/Points/RefundOrderPoints.php</code></p>
+<p dir="auto">The balance is no longer edited in place; a partial refund reverses a share of the points and never goes below zero.</p>
+<p><strong>Before</strong></p>
+<pre><code>$member-&gt;points_balance -= $order-&gt;points_earned;
+$member-&gt;save();</code></pre>
+<p><strong>After</strong></p>
+<pre><code>$points = intdiv($order-&gt;points_earned * $refund-&gt;amount, $order-&gt;total);
+$reversed = min($points, PointsBalance::for($member));
+PointsLedger::create([
+    &#x27;member_id&#x27; =&gt; $member-&gt;id,
+    &#x27;entry_type&#x27; =&gt; &#x27;refund_reversal&#x27;,
+    &#x27;points&#x27; =&gt; -$reversed,
+    &#x27;unrecovered_points&#x27; =&gt; $points - $reversed,
+    &#x27;source_refund_id&#x27; =&gt; $refund-&gt;id,
+]);</code></pre>
+</section>
+</main>
+</body>
+</html>

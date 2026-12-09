@@ -21,6 +21,7 @@ the store folder itself.
 import argparse
 import copy
 import datetime as dt
+import html
 import json
 import os
 import re
@@ -179,7 +180,7 @@ def path_warnings(data, root, prefix=""):
 
 def entry_paths(task_id):
     base = lessons_dir() / task_id
-    return base.with_suffix(".json"), base.with_suffix(".md")
+    return base.with_suffix(".json"), base.with_suffix(".html")
 
 
 def find_entry(task_id):
@@ -565,7 +566,7 @@ def save(src, now=None):
     now = now or dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
     task = incoming["task"]
     ensure_store()
-    json_path, md_path = entry_paths(task["id"])
+    json_path, html_path = entry_paths(task["id"])
     existing_path = find_entry(task["id"])
 
     notes = []
@@ -576,7 +577,7 @@ def save(src, now=None):
         entry, added = _new_entry(incoming, now)
         status = "new"
     else:
-        json_path, md_path = existing_path, existing_path.with_suffix(".md")
+        json_path, html_path = existing_path, existing_path.with_suffix(".html")
         existing = load_json(existing_path)
         entry, added = _merge(existing, incoming)
         status = "unchanged" if _without_updated_at(entry) == _without_updated_at(existing) else "updated"
@@ -591,14 +592,12 @@ def save(src, now=None):
 
     if status != "unchanged":
         _write_atomic(json_path, json.dumps(entry, indent=2, ensure_ascii=False) + "\n")
-    markdown = render_markdown(entry)
-    if not md_path.exists() or md_path.read_text(encoding="utf-8") != markdown:
-        _write_atomic(md_path, markdown)
+    index_path = write_site(json_path)
 
     if _is_inside(src, tmp_dir()):
         src.unlink()
 
-    return {"status": status, "id": entry["task"]["id"], "json": json_path, "md": md_path,
+    return {"status": status, "id": entry["task"]["id"], "json": json_path, "html": html_path, "index": index_path,
             "added": added, "notes": notes, "warnings": path_warnings(incoming, path_root())}
 
 
@@ -628,7 +627,7 @@ def add_interview(task_id, src, now=None):
     if json_path is None:
         raise EntryError(["%s: no entry with this task id in %s; save the lesson first"
                           % (task_id, display_path(lessons_dir()))])
-    md_path = json_path.with_suffix(".md")
+    html_path = json_path.with_suffix(".html")
     entry = load_json(json_path)
 
     now = now or dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
@@ -646,15 +645,13 @@ def add_interview(task_id, src, now=None):
         if stored_errors:
             raise EntryError(["merged entry is invalid: " + e for e in stored_errors])
         _write_atomic(json_path, json.dumps(entry, indent=2, ensure_ascii=False) + "\n")
-    markdown = render_markdown(entry)
-    if not md_path.exists() or md_path.read_text(encoding="utf-8") != markdown:
-        _write_atomic(md_path, markdown)
+    index_path = write_site(json_path)
 
     if _is_inside(src, tmp_dir()):
         src.unlink()
 
     return {"status": "updated" if added else "unchanged", "id": entry["task"]["id"], "json": json_path,
-            "md": md_path, "added": added, "skipped": len(items) - added,
+            "html": html_path, "index": index_path, "added": added, "skipped": len(items) - added,
             "warnings": path_warnings(items, path_root(), "interview")}
 
 
@@ -768,105 +765,282 @@ def _is_inside(path, folder):
         return False
 
 
-# ---------------------------------------------------------------- markdown
+# ---------------------------------------------------------------- html
+#
+# Readable output is HTML rendered from the JSON. Pages use no JavaScript and no
+# network: answers hide in <details>, styles live in one shared style.css. Every
+# value from an entry is escaped, because lesson text comes from transcripts and code.
 
-FENCE_LANGUAGES = {
-    ".py": "python", ".php": "php", ".js": "javascript", ".jsx": "jsx", ".ts": "typescript",
-    ".tsx": "tsx", ".go": "go", ".rb": "ruby", ".java": "java", ".kt": "kotlin", ".rs": "rust",
-    ".cs": "csharp", ".swift": "swift", ".sql": "sql", ".sh": "bash", ".c": "c", ".cpp": "cpp",
-    ".ex": "elixir", ".dart": "dart", ".scala": "scala", ".vue": "vue", ".yml": "yaml", ".yaml": "yaml",
+PLUGIN_VERSION = "0.3.0"
+VERDICT_LABELS = {"solid": "Solid", "partial": "Partial", "missed": "Missed", "skipped": "Skipped"}
+DERIVE_LABELS = {"found": "found it myself", "hinted": "needed hints", "told": "was told"}
+TECH_DEBT_KINDS = ("workaround", "deferred")
+
+STYLE_CSS = """\
+:root {
+  --bg: #fbfaf7; --card: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --line: #e4e1da;
+  --accent: #2f5bd3; --code-bg: #f1efe9;
+  --solid: #1f7a4d; --partial: #a86a00; --missed: #b3261e; --skipped: #6b6b70;
 }
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141416; --card: #1d1d21; --text: #ececf0; --muted: #9a9aa3; --line: #2e2e34;
+    --accent: #8aa8ff; --code-bg: #26262c;
+    --solid: #5fd39a; --partial: #f0b44c; --missed: #ff8a80; --skipped: #9a9aa3;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Naskh Arabic", sans-serif;
+}
+main { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
+nav a, a { color: var(--accent); }
+header { border-bottom: 1px solid var(--line); margin-bottom: 1.5rem; padding-bottom: 1rem; }
+.eyebrow { color: var(--muted); font-size: .85rem; letter-spacing: .04em; margin: 0; text-transform: uppercase; }
+h1 { font-size: 1.7rem; line-height: 1.25; margin: .25rem 0 .75rem; }
+h2 { font-size: 1.15rem; margin: 2rem 0 .75rem; }
+h3 { font-size: 1.05rem; margin: 0 0 .25rem; }
+.meta { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: 0; }
+.meta div { display: flex; gap: .4rem; }
+.meta dt { color: var(--muted); }
+.meta dd { margin: 0; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin: .75rem 0; padding: .9rem 1rem; }
+.card p { margin: .35rem 0; }
+.tag, .files, .date, .due { color: var(--muted); font-size: .9rem; }
+code { background: var(--code-bg); border-radius: 4px; font-size: .9em; padding: .1em .3em; overflow-wrap: anywhere; }
+pre { background: var(--code-bg); border-radius: 8px; overflow-x: auto; padding: .75rem 1rem; }
+pre code { background: none; padding: 0; }
+details { margin-top: .5rem; }
+summary { color: var(--accent); cursor: pointer; font-weight: 600; }
+.verdict, .result { border-radius: 999px; font-size: .8rem; font-weight: 600; padding: .1rem .55rem; border: 1px solid currentColor; }
+.solid, .found { color: var(--solid); }
+.partial, .hinted { color: var(--partial); }
+.missed, .told { color: var(--missed); }
+.skipped { color: var(--skipped); }
+ul.lessons { list-style: none; padding: 0; }
+ul.lessons li { border-bottom: 1px solid var(--line); padding: .5rem 0; }
+"""
 
 
-def render_markdown(entry):
+def _e(value):
+    return html.escape(str(value), quote=True)
+
+
+def _text(value, tag="p"):
+    return '<%s dir="auto">%s</%s>' % (tag, _e(value), tag)
+
+
+def _labelled(label, value):
+    return '<p dir="auto"><strong>%s</strong> %s</p>' % (_e(label), _e(value))
+
+
+def _code(value):
+    return "<code>%s</code>" % _e(value)
+
+
+def _date(value):
+    return parse_datetime(value).date().isoformat() if value else None
+
+
+def _section(section_id, heading, parts):
+    return ['<section id="%s">' % section_id, "<h2>%s</h2>" % _e(heading)] + parts + ["</section>"]
+
+
+def _page(title, body, css_href, back=None):
+    lines = ["<!doctype html>", '<html lang="en">', "<head>", '<meta charset="utf-8">',
+             '<meta name="viewport" content="width=device-width, initial-scale=1">',
+             "<title>%s</title>" % _e(title), '<link rel="stylesheet" href="%s">' % css_href,
+             "</head>", "<body>", "<main>"]
+    if back:
+        lines.append('<nav><a href="%s">&larr; All lessons</a></nav>' % back)
+    return "\n".join(lines + body + ["</main>", "</body>", "</html>"]) + "\n"
+
+
+def render_html(entry):
+    """The lesson page. Links assume it lives in lessons/ next to ../style.css."""
     task = entry["task"]
-    lines = ["# " + task["title"], ""]
-
-    lines.append("- **Task:** `%s`" % task["id"])
-    lines.append("- **Project:** " + task["project"])
+    meta = []
     if task.get("repo"):
-        lines.append("- **Repo:** " + task["repo"])
+        meta.append(("Repo", task["repo"]))
     if task.get("branch"):
-        lines.append("- **Branch:** `%s`" % task["branch"])
-    lines.append("- **Stack:** " + ", ".join(task["stack"]))
-    lines.append("- **Layers:** " + ", ".join(layer.replace("_", " ") for layer in task["layers"]))
-    lines.append("- **Risk:** " + task["risk"])
-    logged = parse_datetime(task["created_at"]).date().isoformat() if task.get("created_at") else None
-    if logged:
-        lines.append("- **Logged:** " + logged)
+        meta.append(("Branch", task["branch"]))
+    meta += [("Stack", ", ".join(task["stack"])),
+             ("Layers", ", ".join(layer.replace("_", " ") for layer in task["layers"])),
+             ("Risk", task["risk"])]
+    if task.get("created_at"):
+        meta.append(("Logged", _date(task["created_at"])))
     if entry.get("review"):
-        lines.append("- **Review due:** " + entry["review"]["due"])
-    lines.append("")
+        meta.append(("Re-read", entry["review"]["due"]))
+    body = ["<header>", '<p class="eyebrow">%s</p>' % _e(task["id"]), _text(task["title"], "h1"),
+            '<dl class="meta">' + "".join('<div><dt>%s</dt><dd dir="auto">%s</dd></div>' % (_e(k), _e(v))
+                                          for k, v in meta) + "</dl>",
+            "</header>"]
 
-    for heading, key in (("How it works", "how_it_works"),
-                         ("What surprised me", "surprised_me"),
-                         ("What could bite again", "would_bite_again")):
-        lines += ["## " + heading, "", task[key], ""]
+    body += _section("how", "How it works", [_text(task["how_it_works"])])
+    if task.get("read_order"):
+        items = ['<li>%s <span dir="auto">%s</span></li>' % (_code(r["where"]), _e(r["role"]))
+                 for r in task["read_order"]]
+        body += _section("read-order", "Read it in this order", ["<ol>"] + items + ["</ol>"])
+    body += _section("surprised", "What surprised me", [_text(task["surprised_me"])])
+    body += _section("bite", "What could bite again", [_text(task["would_bite_again"])])
 
     if entry["decisions"]:
-        lines += ["## Decisions", ""]
-        for i, d in enumerate(entry["decisions"], 1):
-            lines.append("### %d. %s" % (i, d["title"]))
-            lines.append("")
-            lines.append("*%s, %s*" % (d["kind"], "reversible" if d["reversible"] else "hard to reverse"))
-            lines.append("")
-            lines.append("- **Chose:** " + d["chosen"])
-            lines.append("- **Rejected:**")
-            lines += ["  - " + alt for alt in d["rejected"]]
-            lines.append("- **Why:** " + d["why"])
+        parts = []
+        for d in entry["decisions"]:
+            parts += ['<article class="card">', _text(d["title"], "h3"),
+                      '<p class="tag">%s &middot; %s</p>' % (_e(d["kind"]),
+                                                            "reversible" if d["reversible"] else "hard to reverse"),
+                      _labelled("Chose:", d["chosen"]), "<p><strong>Rejected:</strong></p>", "<ul>"]
+            parts += [_text(alt, "li") for alt in d["rejected"]]
+            parts += ["</ul>", _labelled("Why:", d["why"])]
             if d.get("impact"):
-                lines.append("- **Impact:** " + d["impact"])
-            lines.append("- **Files:** " + ", ".join("`%s`" % f for f in d["files"]))
-            lines.append("")
+                parts.append(_labelled("Impact:", d["impact"]))
+            parts += ['<p class="files">%s</p>' % " ".join(_code(f) for f in d["files"]), "</article>"]
+        body += _section("decisions", "Decisions", parts)
 
-    lines += ["## Questions", ""]
+    parts = []
     for q in entry["questions"]:
-        lines.append("- **I asked:** " + q["asked"])
-        lines.append("- **I should have asked:** " + q["should_have_asked"])
-        lines.append("- **How I drove it (%d/5):** %s" % (q["rating"], q["feedback"]))
-        lines.append("")
+        parts += ['<article class="card">', _labelled("I asked:", q["asked"]),
+                  _labelled("I should have asked:", q["should_have_asked"]),
+                  _labelled("How I drove it (%d/5):" % q["rating"], q["feedback"]), "</article>"]
+    body += _section("questions", "Questions", parts)
 
-    lines += ["## Quiz", ""]
+    parts = []
     for i, item in enumerate(entry["quiz"], 1):
-        lines.append("**%d. %s.** %s" % (i, item["type"].capitalize(), item["question"]))
-        lines.append("")
-        lines.append("<details><summary>Answer</summary>")
-        lines.append("")
-        lines.append(item["answer"])
-        lines.append("")
-        lines.append("Proof: `%s`" % item["file"])
-        lines.append("")
-        lines.append("</details>")
-        lines.append("")
+        parts += ['<article class="card">',
+                  '<p dir="auto"><strong>%d. %s.</strong> %s</p>' % (i, _e(item["type"].capitalize()), _e(item["question"])),
+                  "<details>", "<summary>Show answer</summary>", _text(item["answer"]),
+                  '<p class="files">Proof: %s</p>' % _code(item["file"]), "</details>", "</article>"]
+    body += _section("quiz", "Quiz", parts)
 
     if entry.get("interview"):
-        lines += ["## Interview", ""]
+        parts = []
         for i, item in enumerate(entry["interview"], 1):
-            lines += ["**%d. %s asks:** %s" % (i, ASKER_LABELS[item["asker"]], item["question"]), ""]
-            if item["verdict"] != "skipped":
-                lines.append("- **Verdict:** " + item["verdict"])
-                lines.append("- **My answer:** " + (item["my_answer"] or "I didn't know."))
-                lines.append("- **Feedback:** " + item["feedback"])
-            lines.append("- **Answer:** %s (`%s`)" % (item["answer"], item["file"]))
-            lines.append("- **Say it:** " + item["say_it"])
-            lines.append("")
+            verdict = item["verdict"]
+            parts += ['<article class="card">',
+                      '<p dir="auto"><strong>%d. %s asks:</strong> %s</p>' % (i, ASKER_LABELS[item["asker"]],
+                                                                            _e(item["question"])),
+                      '<p><span class="verdict %s">%s</span></p>' % (verdict, VERDICT_LABELS[verdict])]
+            answer = [_labelled("Answer:", item["answer"]), '<p class="files">%s</p>' % _code(item["file"]),
+                      _labelled("Say it:", item["say_it"])]
+            if verdict == "skipped":
+                parts += ["<details>", "<summary>Show answer</summary>"] + answer + ["</details>"]
+            else:
+                parts += [_labelled("My answer:", item["my_answer"] or "I didn't know."),
+                          _labelled("Feedback:", item["feedback"])] + answer
+            parts.append("</article>")
+        body += _section("interview", "Interview", parts)
+
+    if entry.get("derive"):
+        parts = ["<ul>"]
+        for item in entry["derive"]:
+            line = '<li dir="auto">%s: <span class="result %s">%s</span>' % (
+                _e(item["decision"]), item["result"], DERIVE_LABELS[item["result"]])
+            if item.get("better_idea"):
+                line += "<br><strong>Better idea:</strong> %s" % _e(item["better_idea"])
+            parts.append(line + "</li>")
+        parts.append("</ul>")
+        body += _section("derived", "Derived", parts)
 
     code = entry.get("code")
     if code:
-        lines += ["## Code", "", "`%s`" % code["file"], ""]
+        parts = ['<p class="files">%s</p>' % _code(code["file"])]
         if code.get("note"):
-            lines += [code["note"], ""]
-        language = FENCE_LANGUAGES.get(os.path.splitext(code["file"])[1].lower(), "")
+            parts.append(_text(code["note"]))
         for label, key in (("Before", "before"), ("After", "after")):
-            fence = _fence_for(code[key])
-            lines += ["**%s**" % label, "", fence + language, code[key], fence, ""]
+            parts += ["<p><strong>%s</strong></p>" % label, "<pre><code>%s</code></pre>" % _e(code[key])]
+        body += _section("code", "Code", parts)
 
-    return "\n".join(lines).rstrip("\n") + "\n"
+    return _page(task["title"], body, "../style.css", back="../index.html")
 
 
-def _fence_for(text):
-    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
-    return "`" * max(3, longest + 1)
+def render_index(entries):
+    """index.html: every lesson, tech debt and what to practice. Empty sections are left out."""
+    entries = sorted(entries, key=lambda e: e["task"].get("created_at", ""), reverse=True)
+    project = entries[0]["task"]["project"] if entries else project_root().name
+
+    def link(entry):
+        return '<a href="lessons/%s.html">%s</a>' % (_e(entry["task"]["id"]), _e(entry["task"]["id"]))
+
+    body = ["<header>", '<p class="eyebrow">Learning Log</p>', _text(project, "h1"),
+            "<p>Open a lesson to read it. Re-read each one around its date.</p>", "</header>"]
+
+    rows = ['<ul class="lessons">']
+    for entry in entries:
+        task = entry["task"]
+        due = (entry.get("review") or {}).get("due")
+        rows.append('<li><span class="date">%s</span> <a dir="auto" href="lessons/%s.html">%s</a>%s</li>' % (
+            _e(_date(task.get("created_at")) or ""), _e(task["id"]), _e(task["title"]),
+            ' <span class="due">re-read %s</span>' % _e(due) if due else ""))
+    rows.append("</ul>")
+    body += _section("lessons", "Lessons", rows)
+
+    debt = ['<li dir="auto"><strong>%s</strong> (%s): %s</li>' % (_e(d["title"]), _e(d["kind"]), link(entry))
+            for entry in entries for d in entry["decisions"] if d["kind"] in TECH_DEBT_KINDS]
+    if debt:
+        body += _section("tech-debt", "Tech debt", ["<ul>"] + debt + ["</ul>"])
+
+    practice = ['<li dir="auto">Interview: &ldquo;%s&rdquo; (%s): %s</li>' % (_e(item["question"]), item["verdict"], link(entry))
+                for entry in entries for item in entry.get("interview", []) if item["verdict"] != "solid"]
+    total = sum(len(entry["decisions"]) for entry in entries)
+    derived = [item for entry in entries for item in entry.get("derive", [])]
+    if total:
+        found = sum(1 for item in derived if item["result"] == "found")
+        practice.append("<li>Derive: %d of %d decisions derived (%d found yourself). "
+                        "Run /learning-log:derive for the next one.</li>" % (len(derived), total, found))
+    if practice:
+        body += _section("practice", "To practice", ["<ul>"] + practice + ["</ul>"])
+
+    return _page("Learning Log: " + project, body, "style.css")
+
+
+def render_text(entry):
+    """A compact plain-text view for `show`, so skills read the lesson without HTML."""
+    task = entry["task"]
+    lines = [task["title"], "id: %s" % task["id"], "", "How it works: " + task["how_it_works"], ""]
+    if entry["decisions"]:
+        lines.append("Decisions:")
+        lines += ["%d. %s" % (i, d["title"]) for i, d in enumerate(entry["decisions"], 1)]
+        lines.append("")
+    lines.append("Quiz:")
+    lines += ["%d. %s" % (i, q["question"]) for i, q in enumerate(entry["quiz"], 1)]
+    if entry.get("interview"):
+        lines += ["", "Interview:"]
+        lines += ["- [%s] %s" % (item["verdict"], item["question"]) for item in entry["interview"]]
+    if entry.get("derive"):
+        lines += ["", "Derived:"]
+        lines += ["- [%s] %s" % (item["result"], item["decision"]) for item in entry["derive"]]
+    return "\n".join(lines) + "\n"
+
+
+def _write_if_changed(path, text):
+    if not path.exists() or path.read_text(encoding="utf-8") != text:
+        _write_atomic(path, text)
+
+
+def write_site(changed=None):
+    """Write style.css, the changed lesson page and index.html; return the index path.
+
+    changed is the JSON path of the lesson that was just saved. After a plugin update
+    (.version differs) every lesson page is re-rendered, so pages never mix layouts.
+    """
+    folder = ensure_store()
+    _write_if_changed(folder / "style.css", STYLE_CSS)
+    version_path = folder / ".version"
+    current = version_path.read_text(encoding="utf-8").strip() if version_path.exists() else None
+    pairs = list(iter_entries())
+    if current != PLUGIN_VERSION:
+        targets = pairs
+    else:
+        targets = [(path, entry) for path, entry in pairs if changed and path == Path(changed)]
+    for path, entry in targets:
+        _write_if_changed(path.with_suffix(".html"), render_html(entry))
+    if current != PLUGIN_VERSION:
+        _write_atomic(version_path, PLUGIN_VERSION)
+    index = folder / "index.html"
+    _write_if_changed(index, render_index([entry for _, entry in pairs]))
+    return index
 
 
 # ---------------------------------------------------------------- queries
@@ -896,8 +1070,8 @@ def _cmd_save(args):
     for warning in result["warnings"]:
         print(warning)
     print("saved %s (%s)" % (result["id"], detail))
-    print("json: %s" % result["json"])
-    print("md:   %s" % result["md"])
+    print("open:  %s" % display_path(result["html"]))
+    print("index: %s" % display_path(result["index"]))
     return 0
 
 
@@ -910,8 +1084,8 @@ def _cmd_interview_add(args):
     for warning in result["warnings"]:
         print(warning)
     print("saved %s (%s)" % (result["id"], detail))
-    print("json: %s" % result["json"])
-    print("md:   %s" % result["md"])
+    print("open:  %s" % display_path(result["html"]))
+    print("index: %s" % display_path(result["index"]))
     return 0
 
 
@@ -940,8 +1114,7 @@ def _cmd_show(args):
     path = find_entry(args.task_id)
     if path is None:
         raise EntryError(["%s: no entry with this task id in %s" % (args.task_id, display_path(lessons_dir()))])
-    md_path = path.with_suffix(".md")
-    sys.stdout.write(md_path.read_text(encoding="utf-8") if md_path.exists() else render_markdown(load_json(path)))
+    sys.stdout.write(render_text(load_json(path)))
     return 0
 
 
@@ -957,7 +1130,7 @@ def build_parser():
     parser = argparse.ArgumentParser(prog="store.py", description="Learning Log local store.")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p = sub.add_parser("save", help="validate, upsert, render .md, print the saved paths")
+    p = sub.add_parser("save", help="validate, upsert, render the HTML, print the saved paths")
     p.add_argument("entry")
     p.set_defaults(func=_cmd_save)
 
@@ -969,7 +1142,7 @@ def build_parser():
     p = sub.add_parser("list", help="one line per lesson")
     p.set_defaults(func=_cmd_list)
 
-    p = sub.add_parser("show", help="print the rendered Markdown")
+    p = sub.add_parser("show", help="print the lesson as plain text")
     p.add_argument("task_id")
     p.set_defaults(func=_cmd_show)
 
