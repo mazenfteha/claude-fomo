@@ -29,7 +29,7 @@ Remember the task id: every item is saved under it.
 
 ## 2. Choose the questions
 
-**How many:** 5. For a **small session**, 2: about 20 changed lines or fewer in `git diff --stat`, and nothing that touches auth, payments, migrations or data deletion. The counter shows the total, `(1/2)` or `(1/5)`.
+**How many:** 5. For a **small session**, 2: about 20 changed lines or fewer in total, counting both `git diff --stat` and the `git show --stat` of commits made in this session, and nothing that touches auth, payments, migrations or data deletion. The counter shows the total, `(1/2)` or `(1/5)`.
 
 Pick them from what happened in this session: decisions and their rejected alternatives, business rules, edge cases, risks, the "would bite again" trap. Each must need this session to answer. Never generic ("What is a webhook?").
 

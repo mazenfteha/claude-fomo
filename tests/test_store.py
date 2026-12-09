@@ -698,6 +698,37 @@ class HtmlTests(StoreTestCase):
         self.assertEqual(store.PLUGIN_VERSION, manifest["version"])
 
 
+class ReviewFixTests(StoreTestCase):
+    def test_resave_with_other_case_keeps_stored_id_and_link(self):
+        self.save(example())
+        again = example()
+        again["task"]["id"] = "loy-214"
+        again["questions"] = [dict(again["questions"][0], asked="One more request")]
+        self.save(again)
+        self.assertEqual(self.stored()["task"]["id"], "LOY-214")
+        index = (self.home / "index.html").read_text(encoding="utf-8")
+        self.assertIn('href="lessons/LOY-214.html"', index)
+        self.assertNotIn('href="lessons/loy-214.html"', index)
+
+    def test_deleted_lesson_page_is_rebuilt_on_next_write(self):
+        first = self.save(example())
+        first["html"].unlink()
+        other = example()
+        other["task"]["id"] = "LOY-300"
+        self.save(other)
+        self.assertTrue(first["html"].exists())
+
+    def test_labelled_values_get_their_own_direction(self):
+        entry = example()
+        entry["decisions"][0]["chosen"] = "سطر جديد في دفتر النقاط"
+        entry["quiz"][0]["question"] = "ماذا يحدث للنقاط؟"
+        entry["interview"][0]["question"] = "لماذا سطر جديد؟"
+        page = self.save(entry)["html"].read_text(encoding="utf-8")
+        self.assertIn('<strong>Chose:</strong> <span dir="auto">سطر جديد في دفتر النقاط</span>', page)
+        self.assertIn('<strong>1. Predict.</strong> <span dir="auto">ماذا يحدث للنقاط؟</span>', page)
+        self.assertIn('<strong>1. Senior asks:</strong> <span dir="auto">لماذا سطر جديد؟</span>', page)
+
+
 class IndexTests(StoreTestCase):
     def index(self):
         return (self.home / "index.html").read_text(encoding="utf-8")

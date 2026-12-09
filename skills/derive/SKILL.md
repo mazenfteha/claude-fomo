@@ -22,7 +22,7 @@ The developer re-designs decisions already logged in this project, from the bare
 
 ## 1. Load
 
-Run `STORE derive-list`. It prints JSON: `total` (decisions logged in this project), `derived` (already done) and `pending` (the rest, newest lesson first). Each pending item has `task_id`, `lesson_title`, `how_it_works`, `read_order`, `title`, `chosen`, `rejected`, `why`, `kind` and `files`.
+Run `STORE home` (it creates the draft folder and prints `tmp: <dir>`), then `STORE derive-list`. It prints JSON: `total` (decisions logged in this project), `derived` (already done) and `pending` (the rest, newest lesson first). Each pending item has `task_id`, `lesson_title`, `how_it_works`, `read_order`, `title`, `chosen`, `rejected`, `why`, `kind` and `files`.
 
 - `total` is 0: reply `No decisions logged in this project yet. Run /learning-log:log after a session.` and stop.
 - `pending` is empty: reply `You've derived every logged decision. Log more sessions to get new ones.` and stop.

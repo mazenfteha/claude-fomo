@@ -729,6 +729,7 @@ def _merge(existing, incoming):
     entry = copy.deepcopy(existing)
     task = dict(existing["task"])
     task.update(incoming["task"])
+    task["id"] = existing["task"]["id"]  # the file name; a re-log may type it in another case
     task["created_at"] = existing["task"]["created_at"]
     task["updated_at"] = existing["task"].get("updated_at", task["created_at"])
     entry["task"] = task
@@ -878,7 +879,8 @@ def _text(value, tag="p"):
 
 
 def _labelled(label, value):
-    return '<p dir="auto"><strong>%s</strong> %s</p>' % (_e(label), _e(value))
+    # The value gets its own direction: an English label must not force an Arabic value left-to-right.
+    return '<p dir="auto"><strong>%s</strong> <span dir="auto">%s</span></p>' % (_e(label), _e(value))
 
 
 def _code(value):
@@ -955,7 +957,7 @@ def render_html(entry):
     parts = []
     for i, item in enumerate(entry["quiz"], 1):
         parts += ['<article class="card">',
-                  '<p dir="auto"><strong>%d. %s.</strong> %s</p>' % (i, _e(item["type"].capitalize()), _e(item["question"])),
+                  _labelled("%d. %s." % (i, item["type"].capitalize()), item["question"]),
                   "<details>", "<summary>Show answer</summary>", _text(item["answer"]),
                   '<p class="files">Proof: %s</p>' % _code(item["file"]), "</details>", "</article>"]
     body += _section("quiz", "Quiz", parts)
@@ -965,8 +967,7 @@ def render_html(entry):
         for i, item in enumerate(entry["interview"], 1):
             verdict = item["verdict"]
             parts += ['<article class="card">',
-                      '<p dir="auto"><strong>%d. %s asks:</strong> %s</p>' % (i, ASKER_LABELS[item["asker"]],
-                                                                            _e(item["question"])),
+                      _labelled("%d. %s asks:" % (i, ASKER_LABELS[item["asker"]]), item["question"]),
                       '<p><span class="verdict %s">%s</span></p>' % (verdict, VERDICT_LABELS[verdict])]
             answer = [_labelled("Answer:", item["answer"]), '<p class="files">%s</p>' % _code(item["file"]),
                       _labelled("Say it:", item["say_it"])]
@@ -1079,7 +1080,8 @@ def write_site(changed=None):
     if current != PLUGIN_VERSION:
         targets = pairs
     else:
-        targets = [(path, entry) for path, entry in pairs if changed and path == Path(changed)]
+        targets = [(path, entry) for path, entry in pairs
+                   if (changed and path == Path(changed)) or not path.with_suffix(".html").exists()]
     for path, entry in targets:
         _write_if_changed(path.with_suffix(".html"), render_html(entry))
     if current != PLUGIN_VERSION:
