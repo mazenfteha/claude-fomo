@@ -2,7 +2,7 @@
 name: interview
 description: Grill the developer on the session they just finished with questions a senior lead, PM or customer would ask, review each answer, and save the results with the session's Learning Log entry. Use when the user runs /learning-log:interview.
 disable-model-invocation: true
-allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git show *) Bash(git rev-parse *) Bash(git remote *) Bash(python3 --version) Bash(python --version) Bash(py -3 --version) Bash(python3 "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) Bash(python "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) Bash(py -3 "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) PowerShell(git status *) PowerShell(git diff *) PowerShell(git log *) PowerShell(git show *) PowerShell(git rev-parse *) PowerShell(git remote *) PowerShell(python3 --version) PowerShell(python --version) PowerShell(py -3 --version) PowerShell(python3 "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) PowerShell(python "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) PowerShell(py -3 "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) mcp__claude_ai_Notion__notion-search mcp__claude_ai_Notion__notion-fetch mcp__claude_ai_Notion__notion-create-pages mcp__claude_ai_Notion__notion-update-page mcp__claude_ai_Notion__notion-create-database mcp__claude_ai_Notion__notion-create-view mcp__claude_ai_Notion__notion-query-data-sources mcp__claude_ai_Notion__notion-get-async-task Read Grep Glob Write
+allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git show *) Bash(git rev-parse *) Bash(git remote *) Bash(python3 --version) Bash(python --version) Bash(py -3 --version) Bash(python3 "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) Bash(python "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) Bash(py -3 "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) PowerShell(git status *) PowerShell(git diff *) PowerShell(git log *) PowerShell(git show *) PowerShell(git rev-parse *) PowerShell(git remote *) PowerShell(python3 --version) PowerShell(python --version) PowerShell(py -3 --version) PowerShell(python3 "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) PowerShell(python "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) PowerShell(py -3 "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) Read Grep Glob Write
 ---
 
 # Learning Log: /interview
@@ -89,9 +89,7 @@ Then ask the next question (step 3). After the fifth, go to step 7.
 - If they stopped early, save every question not yet answered in one call, each with `"verdict": "skipped"`, `my_answer` and `feedback` null, and the answer, say_it and file filled in. They can read them later.
 - No retries: once an answer is shown, that question is done. Running `/learning-log:interview` again asks new questions.
 - If this conversation was compacted and you no longer have your question list, stop here: report what was saved and don't invent the rest.
-- If this session has Notion MCP tools (a tool name ending in `notion-create-pages`), read `${CLAUDE_SKILL_DIR}/../log/notion.md` and follow it. Otherwise skip Notion and don't mention it.
 
-Reply in one or two lines:
+Reply in one line:
 
 `Interview on LOY-214: 3 solid, 1 partial, 1 missed. ~/.learning-log/entries/loyalty-api/LOY-214.md`
-`Notion: https://www.notion.so/…`
