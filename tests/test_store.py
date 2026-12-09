@@ -198,6 +198,39 @@ class ValidationTests(StoreTestCase):
         self.assertIn("not valid JSON (line 2", str(ctx.exception))
 
 
+class ReadOrderAndDeriveTests(StoreTestCase):
+    def test_example_read_order_and_derive_are_valid(self):
+        entry = example()
+        self.assertIn("read_order", entry["task"])
+        self.assertIn("derive", entry)
+        self.assertEqual(store.validate_entry(entry), [])
+
+    def test_read_order_limits(self):
+        entry = example()
+        entry["task"]["read_order"] = [{"where": "a.php", "role": "x"}] * 6
+        self.assertIn("task.read_order", "\n".join(store.validate_entry(entry)))
+        entry["task"]["read_order"] = [{"where": "a.php", "role": "x" * 121}]
+        self.assertIn("task.read_order[0].role", "\n".join(store.validate_entry(entry)))
+
+    def test_derive_result_enum(self):
+        entry = example()
+        entry["derive"][0]["result"] = "solved"
+        self.assertIn("found, hinted, told", "\n".join(store.validate_entry(entry)))
+
+    def test_entry_without_read_order_or_derive_is_valid(self):
+        entry = example()
+        del entry["task"]["read_order"]
+        del entry["derive"]
+        self.assertEqual(store.validate_entry(entry), [])
+
+    def test_full_save_keeps_derive(self):
+        self.save(example())
+        again = example()
+        del again["derive"]
+        self.save(again)
+        self.assertEqual(len(self.stored()["derive"]), 2)
+
+
 class SecretTests(StoreTestCase):
     # Built at runtime so no secret-shaped literal sits in the repo.
     SECRETS = {

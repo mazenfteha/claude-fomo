@@ -35,6 +35,8 @@ FIRST_INTERVAL_DAYS = 3
 COUNT_LIMITS = {"decisions": (0, 4), "questions": (1, 3), "quiz": (3, 5)}
 # The field that identifies an item when merging, so re-running /log never duplicates it.
 MERGE_KEYS = {"decisions": "title", "questions": "asked", "quiz": "question"}
+# Items added by interview-add and derive-add: never overwritten, kept across full saves.
+APPEND_ONLY_KEYS = {"interview": "question", "derive": "decision"}
 
 LAYERS = ("business_logic", "code", "architecture", "stack")
 RISKS = ("low", "medium", "high")
@@ -52,11 +54,16 @@ PROJECT_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 MAX_SNIPPET_LINES = 10
 
-TOP_FIELDS = ("schema_version", "task", "decisions", "questions", "quiz", "interview", "code", "review")
+TOP_FIELDS = ("schema_version", "task", "decisions", "questions", "quiz", "interview", "derive", "code", "review")
 TASK_FIELDS = (
     "id", "title", "project", "repo", "branch", "stack", "layers", "risk",
-    "how_it_works", "surprised_me", "would_bite_again", "created_at", "updated_at",
+    "how_it_works", "surprised_me", "would_bite_again", "read_order", "created_at", "updated_at",
 )
+READ_ORDER_FIELDS = ("where", "role")
+READ_ORDER_LIMITS = (1, 5)
+DERIVE_FIELDS = ("decision", "result", "better_idea", "derived_at")
+DERIVE_REQUIRED = DERIVE_FIELDS[:-1]
+DERIVE_RESULTS = ("found", "hinted", "told")
 TASK_REQUIRED = (
     "id", "title", "project", "stack", "layers", "risk",
     "how_it_works", "surprised_me", "would_bite_again",
@@ -210,12 +217,13 @@ def validate_entry(data, mode="input"):
         for i, item in enumerate(items):
             check(item, "%s[%d]" % (key, i), errors)
 
-    if "interview" in data:
-        if isinstance(data["interview"], list):
-            for i, item in enumerate(data["interview"]):
-                _check_interview_item(item, "interview[%d]" % i, errors)
-        else:
-            errors.append("interview: expected a list")
+    for key, check in (("interview", _check_interview_item), ("derive", _check_derive_item)):
+        if key in data:
+            if isinstance(data[key], list):
+                for i, item in enumerate(data[key]):
+                    check(item, "%s[%d]" % (key, i), errors)
+            else:
+                errors.append("%s: expected a list" % key)
 
     if "code" in data:
         _check_code(data["code"], errors)
@@ -267,9 +275,40 @@ def _check_task(task, errors):
     for key, max_len in (("how_it_works", 900), ("surprised_me", 400), ("would_bite_again", 400)):
         if key in task:
             _check_text(task[key], "task." + key, errors, max_len=max_len)
+    if "read_order" in task:
+        items = task["read_order"]
+        low, high = READ_ORDER_LIMITS
+        if not isinstance(items, list):
+            errors.append("task.read_order: expected a list")
+        else:
+            if not low <= len(items) <= high:
+                errors.append("task.read_order: expected %d to %d items, got %d" % (low, high, len(items)))
+            for i, item in enumerate(items):
+                _check_read_order_item(item, "task.read_order[%d]" % i, errors)
     for key in ("created_at", "updated_at"):
         if key in task:
             _check_datetime(task[key], "task." + key, errors)
+
+
+def _check_read_order_item(item, path, errors):
+    if not _check_keys(item, path, READ_ORDER_FIELDS, READ_ORDER_FIELDS, errors):
+        return
+    for key, max_len in (("where", 200), ("role", 120)):
+        if key in item:
+            _check_text(item[key], "%s.%s" % (path, key), errors, max_len=max_len)
+
+
+def _check_derive_item(item, path, errors):
+    if not _check_keys(item, path, DERIVE_FIELDS, DERIVE_REQUIRED, errors):
+        return
+    if "decision" in item:
+        _check_text(item["decision"], path + ".decision", errors, max_len=120)
+    if "result" in item:
+        _check_enum(item["result"], path + ".result", DERIVE_RESULTS, errors)
+    if item.get("better_idea") is not None:
+        _check_text(item["better_idea"], path + ".better_idea", errors, max_len=400)
+    if "derived_at" in item:
+        _check_datetime(item["derived_at"], path + ".derived_at", errors)
 
 
 def _check_decision(item, path, errors):
@@ -607,9 +646,10 @@ def _new_entry(incoming, now):
     for key, field in MERGE_KEYS.items():
         entry[key] = _append_new([], entry[key], field)
         added[key] = len(entry[key])
-    if "interview" in entry:
-        entry["interview"] = _append_new([], entry["interview"], "question")
-    created = parse_datetime(task["created_at"]).date()
+    for key, field in APPEND_ONLY_KEYS.items():
+        if key in entry:
+            entry[key] = _append_new([], entry[key], field)
+    created =parse_datetime(task["created_at"]).date()
     entry["review"] = {
         "due": (created + dt.timedelta(days=FIRST_INTERVAL_DAYS)).isoformat(),
         "interval_days": FIRST_INTERVAL_DAYS,
@@ -633,9 +673,10 @@ def _merge(existing, incoming):
         before = len(entry.get(key, []))
         entry[key] = _append_new(entry.get(key, []), incoming[key], field)
         added[key] = len(entry[key]) - before
-    interview = _append_new(existing.get("interview", []), incoming.get("interview", []), "question")
-    if interview:
-        entry["interview"] = interview
+    for key, field in APPEND_ONLY_KEYS.items():
+        combined = _append_new(existing.get(key, []), incoming.get(key, []), field)
+        if combined:
+            entry[key] = combined
     if "code" in incoming:
         entry["code"] = copy.deepcopy(incoming["code"])
     return canonical(entry), added
@@ -666,7 +707,7 @@ def canonical(entry):
     """Order keys like the schema so stored files diff cleanly."""
     orders = {"task": TASK_FIELDS, "code": CODE_FIELDS, "review": REVIEW_FIELDS}
     item_orders = {"decisions": DECISION_FIELDS, "questions": QUESTION_FIELDS, "quiz": QUIZ_FIELDS,
-                   "interview": INTERVIEW_FIELDS}
+                   "interview": INTERVIEW_FIELDS, "derive": DERIVE_FIELDS}
     out = {}
     for key in TOP_FIELDS:
         if key not in entry:
