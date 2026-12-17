@@ -2,6 +2,8 @@
 
 **Keep learning from the code your AI agent writes.**
 
+**Website:** [mazenfteha.github.io/claude-fomo](https://mazenfteha.github.io/claude-fomo/)
+
 Claude FOMO is a Claude Code plugin. After a coding session, you type one command and Claude writes a short lesson about *that* session, using your real files, functions and business rules. You open it in your browser and read it.
 
 Coding agents let you ship fast, but the understanding stays in the chat. A few weeks later it's hard to explain your own project. Claude FOMO keeps that knowledge in your project, one lesson per task.

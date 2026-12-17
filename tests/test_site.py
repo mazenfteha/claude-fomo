@@ -1,8 +1,10 @@
+import json
 import re
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+PAGES_URL = "https://mazenfteha.github.io/claude-fomo/"
 
 COMMANDS = ("claude plugin marketplace add mazenfteha/claude-fomo",
             "claude plugin install claude-fomo@claude-fomo")
@@ -41,6 +43,22 @@ class SiteTests(unittest.TestCase):
         for value in ("#fbfaf7", "#2f5bd3", "#141416", "#8aa8ff"):
             self.assertIn(value, self.page)
         self.assertIn("prefers-color-scheme: dark", self.page)
+
+    def test_plugin_homepage_is_the_site(self):
+        manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["homepage"], PAGES_URL)
+        self.assertEqual(manifest["repository"], "https://github.com/mazenfteha/claude-fomo")
+
+    def test_readme_links_the_site(self):
+        self.assertIn(PAGES_URL, self.readme)
+
+    def test_workflow_ships_page_and_example(self):
+        wf = (ROOT / ".github" / "workflows" / "pages.yml").read_text(encoding="utf-8")
+        for needle in ("site/**", "examples/**", "workflow_dispatch",
+                       "examples/entry.example.html", "example.html",
+                       "actions/upload-pages-artifact", "actions/deploy-pages",
+                       "pages: write", "id-token: write"):
+            self.assertIn(needle, wf)
 
     def test_names_all_commands(self):
         for name in ("/claude-fomo:log", "/claude-fomo:interview", "/claude-fomo:derive",

@@ -65,8 +65,12 @@ claude-fomo/
 ├── examples/
 │   ├── entry.example.json
 │   └── entry.example.html        # rendered output, styles inlined
+├── site/
+│   └── index.html                # landing page, deployed by .github/workflows/pages.yml
+├── .github/workflows/pages.yml   # publishes site/ + the example lesson to GitHub Pages
 ├── tests/
-│   └── test_store.py
+│   ├── test_store.py
+│   └── test_site.py              # guards the landing page and its deploy
 ├── docs/superpowers/             # design specs and implementation plans
 └── reference/                    # inputs we learned from; not shipped logic
 ```
