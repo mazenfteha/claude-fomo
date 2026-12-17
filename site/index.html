@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude FOMO: keep learning from the code your AI agent writes</title>
+<meta name="description" content="A Claude Code plugin. After a coding session, one command writes a short lesson about your own project that you read in your browser.">
+<style>
+:root {
+  --bg: #fbfaf7; --card: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --line: #e4e1da;
+  --accent: #2f5bd3; --code-bg: #f1efe9;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141416; --card: #1d1d21; --text: #ececf0; --muted: #9a9aa3; --line: #2e2e34;
+    --accent: #8aa8ff; --code-bg: #26262c;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+}
+main { max-width: 56rem; margin: 0 auto; padding: 1rem 1.25rem 3rem; }
+a { color: var(--accent); }
+.top { display: flex; justify-content: space-between; align-items: center; padding: .5rem 0 2.5rem; }
+.brand { font-weight: 700; font-size: 1.1rem; }
+h1 { font-size: clamp(2rem, 6vw, 3.1rem); line-height: 1.12; letter-spacing: -.02em; margin: 0 0 1rem; }
+.lead { font-size: 1.2rem; color: var(--muted); max-width: 40rem; margin: 0 0 2rem; }
+h2 { font-size: 1.4rem; margin: 3.5rem 0 1rem; }
+.install { display: grid; gap: .6rem; max-width: 40rem; }
+.cmd-row { display: flex; align-items: stretch; background: var(--code-bg); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.cmd-row pre { flex: 1; margin: 0; padding: .75rem 1rem; overflow-x: auto; }
+code { font: .95rem/1.5 ui-monospace, "Cascadia Code", Consolas, Menlo, monospace; }
+code.cmd { user-select: all; -webkit-user-select: all; white-space: pre; }
+p code, li code { background: var(--code-bg); padding: .1rem .35rem; border-radius: 5px; white-space: nowrap; }
+.copy {
+  border: 0; border-left: 1px solid var(--line); background: var(--card); color: var(--text);
+  font: inherit; font-size: .85rem; padding: 0 1rem; cursor: pointer;
+}
+.copy:hover { color: var(--accent); }
+.note { color: var(--muted); font-size: .95rem; margin: .75rem 0 0; }
+.demo {
+  display: block; width: 100%; height: 36rem; border: 1px solid var(--line);
+  border-radius: 12px; background: var(--card);
+}
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; padding: 0; margin: 0; list-style: none; counter-reset: step; }
+.steps li, .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem; }
+.steps li { counter-increment: step; }
+.steps li::before { content: counter(step); display: block; font-weight: 700; color: var(--accent); font-size: 1.3rem; }
+table { width: 100%; border-collapse: collapse; margin-top: 1.5rem; }
+td { border-top: 1px solid var(--line); padding: .7rem .5rem; vertical-align: top; }
+td:first-child { white-space: nowrap; padding-left: 0; }
+@media (max-width: 34rem) {
+  td { display: block; padding: .5rem 0; }
+  td + td { border-top: 0; padding-top: 0; }
+}
+.trust { columns: 2 16rem; padding-left: 1.2rem; }
+.trust li { margin-bottom: .4rem; }
+footer { border-top: 1px solid var(--line); margin-top: 4rem; padding-top: 1.25rem; color: var(--muted); font-size: .9rem; }
+footer p { margin: .3rem 0; }
+</style>
+</head>
+<body>
+<main>
+<nav class="top">
+  <span class="brand">Claude FOMO</span>
+  <a href="https://github.com/mazenfteha/claude-fomo">GitHub</a>
+</nav>
+
+<header>
+  <h1>Keep learning from the code your AI agent writes.</h1>
+  <p class="lead">A Claude Code plugin. After a session, one command writes a short lesson about <em>your</em> project, using your real files, functions and business rules. You read it in your browser.</p>
+  <div class="install">
+    <div class="cmd-row"><pre><code class="cmd">claude plugin marketplace add mazenfteha/claude-fomo</code></pre><button type="button" class="copy">Copy</button></div>
+    <div class="cmd-row"><pre><code class="cmd">claude plugin install claude-fomo@claude-fomo</code></pre><button type="button" class="copy">Copy</button></div>
+  </div>
+  <p class="note">Then start a new Claude Code session. You need Claude Code, git and Python 3.9 or later. Nothing else to set up.</p>
+</header>
+
+<section>
+  <h2>See a real lesson</h2>
+  <iframe class="demo" src="example.html" title="Example lesson" loading="lazy"></iframe>
+  <p class="note"><a href="example.html">Open the full lesson</a></p>
+</section>
+
+<section>
+  <h2>How it works</h2>
+  <ol class="steps">
+    <li>Work with Claude Code as usual.</li>
+    <li>Type <code>/claude-fomo:log</code> in the same chat.</li>
+    <li>Double-click <code>.claude-fomo/index.html</code> in your project.</li>
+  </ol>
+  <table>
+    <tr><td><code>/claude-fomo:log</code></td><td>Writes a lesson about this session. You type nothing else.</td></tr>
+    <tr><td><code>/claude-fomo:interview</code></td><td>Asks you 2 to 5 questions a senior, PM or customer would ask about this work, and reviews your answers.</td></tr>
+    <tr><td><code>/claude-fomo:derive</code></td><td>Picks decisions you logged before and lets you design them yourself, one hint at a time.</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>Stays yours</h2>
+  <ul class="trust">
+    <li>Lessons live in your project, in a folder git ignores by itself.</li>
+    <li>Every lesson is checked for secrets before it's saved.</li>
+    <li>Small sessions (renames, typos, bumps) produce nothing.</li>
+    <li>No accounts, tokens or config files.</li>
+  </ul>
+</section>
+
+<footer>
+  <p>MIT licensed. <a href="https://github.com/mazenfteha/claude-fomo">Source on GitHub</a>.</p>
+  <p>Built on ideas from <a href="https://github.com/swastij/claude-log-skill">swastij/claude-log-skill</a>, <a href="https://github.com/EricJujianZou/rederive">EricJujianZou/rederive</a> and <a href="https://github.com/AbdulrahmanMasoud/comprende">AbdulrahmanMasoud/comprende</a>.</p>
+</footer>
+</main>
+<script>
+document.querySelectorAll(".copy").forEach(function (button) {
+  button.addEventListener("click", function () {
+    var code = button.parentNode.querySelector("code");
+    function selectIt() { window.getSelection().selectAllChildren(code); }
+    if (!navigator.clipboard) { selectIt(); return; }
+    navigator.clipboard.writeText(code.textContent).then(function () {
+      button.textContent = "Copied";
+      setTimeout(function () { button.textContent = "Copy"; }, 1500);
+    }, selectIt);
+  });
+});
+</script>
+</body>
+</html>
