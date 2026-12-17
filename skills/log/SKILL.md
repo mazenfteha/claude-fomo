@@ -1,13 +1,13 @@
 ---
 name: log
-description: Turn the current coding session into a short, project-specific lesson saved in the project's .learning-log folder (JSON plus a readable HTML page). Use when the user runs /learning-log:log or asks to log what they learned in this session.
+description: Turn the current coding session into a short, project-specific lesson saved in the project's .claude-fomo folder (JSON plus a readable HTML page). Use when the user runs /claude-fomo:log or asks to log what they learned in this session.
 disable-model-invocation: true
 allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git show *) Bash(git rev-parse *) Bash(git remote *) Bash(python3 --version) Bash(python --version) Bash(py -3 --version) Bash(python3 "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) Bash(python "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) Bash(py -3 "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) PowerShell(git status *) PowerShell(git diff *) PowerShell(git log *) PowerShell(git show *) PowerShell(git rev-parse *) PowerShell(git remote *) PowerShell(python3 --version) PowerShell(python --version) PowerShell(py -3 --version) PowerShell(python3 "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) PowerShell(python "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) PowerShell(py -3 "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) Read Grep Glob Write
 ---
 
-# Learning Log: /log
+# Claude FOMO: /log
 
-Turn this session into a lesson the developer only has to read. You write everything; the developer types nothing. The lesson is saved as JSON (the source of truth) in the project's `.learning-log/` folder, and `store.py` renders it as an HTML page.
+Turn this session into a lesson the developer only has to read. You write everything; the developer types nothing. The lesson is saved as JSON (the source of truth) in the project's `.claude-fomo/` folder, and `store.py` renders it as an HTML page.
 
 Paths used below:
 
@@ -39,7 +39,7 @@ Log only if there is something worth taking away: a business rule, a non-obvious
 
 If the session was trivial (renames, formatting, typos, copy changes, routine dependency bumps), reply with one line, `Nothing worth logging: <reason>.`, and stop. An empty log is better than a padded one.
 
-This conversation is the session. If it has no real work in it (for example, `/learning-log:log` is the first message), reply `Nothing worth logging: no work in this session.` and stop. Never rebuild an earlier session from git history or old commits, and don't offer to: without the conversation, the questions, rating and "should have asked" would be invented.
+This conversation is the session. If it has no real work in it (for example, `/claude-fomo:log` is the first message), reply `Nothing worth logging: no work in this session.` and stop. Never rebuild an earlier session from git history or old commits, and don't offer to: without the conversation, the questions, rating and "should have asked" would be invented.
 
 ## 3. Draft the entry
 
@@ -109,7 +109,7 @@ Reply in three short lines, based on the save output:
 ```
 Logged LOY-214: 2 decisions, 1 question, 4 quiz.
 Ask me to go deeper on any part.
-Open .learning-log/lessons/LOY-214.html
+Open .claude-fomo/lessons/LOY-214.html
 ```
 
 If save printed `unchanged`, say the session was already logged and nothing new was added, then the `open:` line.

@@ -1,11 +1,11 @@
 ---
 name: interview
-description: Grill the developer on the session they just finished with questions a senior lead, PM or customer would ask, review each answer, and save the results with the session's Learning Log lesson. Use when the user runs /learning-log:interview.
+description: Grill the developer on the session they just finished with questions a senior lead, PM or customer would ask, review each answer, and save the results with the session's Claude FOMO lesson. Use when the user runs /claude-fomo:interview.
 disable-model-invocation: true
 allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git show *) Bash(git rev-parse *) Bash(git remote *) Bash(python3 --version) Bash(python --version) Bash(py -3 --version) Bash(python3 "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) Bash(python "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) Bash(py -3 "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) PowerShell(git status *) PowerShell(git diff *) PowerShell(git log *) PowerShell(git show *) PowerShell(git rev-parse *) PowerShell(git remote *) PowerShell(python3 --version) PowerShell(python --version) PowerShell(py -3 --version) PowerShell(python3 "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) PowerShell(python "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) PowerShell(py -3 "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) Read Grep Glob Write
 ---
 
-# Learning Log: /interview
+# Claude FOMO: /interview
 
 Put the developer in the hot seat before a real person does. Ask what a senior lead, a PM or a customer would ask about the work in this session, one question at a time, and review each answer. The developer types here; keep everything short and easy to leave.
 
@@ -101,12 +101,12 @@ Then ask the next question (step 3). After the last one, go to step 7.
 ## 7. Finish
 
 - If they stopped early, save every question not yet answered in one call, each with `"verdict": "skipped"`, `my_answer` and `feedback` null, and the answer, say_it and file filled in. They can read them later.
-- No retries: once an answer is shown, that question is done. Running `/learning-log:interview` again asks new questions.
+- No retries: once an answer is shown, that question is done. Running `/claude-fomo:interview` again asks new questions.
 - If this conversation was compacted and you no longer have your question list, stop here: report what was saved and don't invent the rest.
 
 Reply in two lines:
 
 ```
 Interview on LOY-214: 3 solid, 1 partial, 1 missed.
-Open .learning-log/lessons/LOY-214.html
+Open .claude-fomo/lessons/LOY-214.html
 ```

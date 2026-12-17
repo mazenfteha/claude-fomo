@@ -1,11 +1,11 @@
 ---
 name: derive
-description: Practice re-deriving the design decisions logged in this project. It poses each as a problem, adds constraints until you reach the design yourself, then shows what was chosen and where it lives. Use when the user runs /learning-log:derive.
+description: Practice re-deriving the design decisions logged in this project. It poses each as a problem, adds constraints until you reach the design yourself, then shows what was chosen and where it lives. Use when the user runs /claude-fomo:derive.
 disable-model-invocation: true
 allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git show *) Bash(git rev-parse *) Bash(git remote *) Bash(python3 --version) Bash(python --version) Bash(py -3 --version) Bash(python3 "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) Bash(python "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) Bash(py -3 "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) PowerShell(git status *) PowerShell(git diff *) PowerShell(git log *) PowerShell(git show *) PowerShell(git rev-parse *) PowerShell(git remote *) PowerShell(python3 --version) PowerShell(python --version) PowerShell(py -3 --version) PowerShell(python3 "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) PowerShell(python "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) PowerShell(py -3 "${CLAUDE_SKILL_DIR}/../../scripts/store.py" *) Read Grep Glob Write
 ---
 
-# Learning Log: /derive
+# Claude FOMO: /derive
 
 The developer re-designs decisions already logged in this project, from the bare problem, before seeing what was built. You pose the problem and add constraints. Explaining is the last resort. This works in any session, even a fresh one: it uses saved lessons, not this conversation.
 
@@ -24,7 +24,7 @@ The developer re-designs decisions already logged in this project, from the bare
 
 Run `STORE home` (it creates the draft folder and prints `tmp: <dir>`), then `STORE derive-list`. It prints JSON: `total` (decisions logged in this project), `derived` (already done) and `pending` (the rest, newest lesson first). Each pending item has `task_id`, `lesson_title`, `how_it_works`, `read_order`, `title`, `chosen`, `rejected`, `why`, `kind` and `files`.
 
-- `total` is 0: reply `No decisions logged in this project yet. Run /learning-log:log after a session.` and stop.
+- `total` is 0: reply `No decisions logged in this project yet. Run /claude-fomo:log after a session.` and stop.
 - `pending` is empty: reply `You've derived every logged decision. Log more sessions to get new ones.` and stop.
 
 ## 2. Pick up to 3
@@ -96,5 +96,5 @@ Reply in two lines:
 
 ```
 Derived 3 decisions: 1 found, 1 with hints, 1 told.
-Open .learning-log/index.html
+Open .claude-fomo/index.html
 ```

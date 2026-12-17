@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Learning Log entry",
-  "description": "One lesson from one coding task. Written by the /log skill, saved by scripts/store.py. Count limits on decisions, questions and quiz apply to each /log run; a stored entry merged over several runs may hold more. Interview and derive items are appended by /learning-log:interview and /learning-log:derive (store.py interview-add, derive-add) and have no limit on a stored entry.",
+  "title": "Claude FOMO entry",
+  "description": "One lesson from one coding task. Written by the /log skill, saved by scripts/store.py. Count limits on decisions, questions and quiz apply to each /log run; a stored entry merged over several runs may hold more. Interview and derive items are appended by /claude-fomo:interview and /claude-fomo:derive (store.py interview-add, derive-add) and have no limit on a stored entry.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "task", "decisions", "questions", "quiz"],
@@ -30,12 +30,12 @@
       "items": { "$ref": "#/$defs/quiz_item" }
     },
     "interview": {
-      "description": "Optional. Answers from /learning-log:interview.",
+      "description": "Optional. Answers from /claude-fomo:interview.",
       "type": "array",
       "items": { "$ref": "#/$defs/interview_item" }
     },
     "derive": {
-      "description": "Optional. Results from /learning-log:derive, appended by store.py derive-add.",
+      "description": "Optional. Results from /claude-fomo:derive, appended by store.py derive-add.",
       "type": "array",
       "items": { "$ref": "#/$defs/derive_item" }
     },

@@ -29,7 +29,7 @@ class StoreTestCase(unittest.TestCase):
     def setUp(self):
         self._home = tempfile.TemporaryDirectory()
         self.home = Path(self._home.name)
-        patcher = mock.patch.dict(os.environ, {"LEARNING_LOG_HOME": str(self.home)})
+        patcher = mock.patch.dict(os.environ, {"CLAUDE_FOMO_HOME": str(self.home)})
         patcher.start()
         self.addCleanup(patcher.stop)
         self.addCleanup(self._home.cleanup)
@@ -51,7 +51,7 @@ class StoreTestCase(unittest.TestCase):
         return json.loads(json_path.read_text(encoding="utf-8"))
 
     def run_cli(self, *args, cwd=None):
-        env = dict(os.environ, LEARNING_LOG_HOME=str(self.home))
+        env = dict(os.environ, CLAUDE_FOMO_HOME=str(self.home))
         return subprocess.run([sys.executable, str(STORE)] + list(args), capture_output=True,
                               text=True, encoding="utf-8", env=env, cwd=cwd)
 

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Learning Log store: validate, save, list and render entries.
+"""Claude FOMO store: validate, save, list and render entries.
 
 Standard library only, Python 3.9+. The entry shape is defined in
 schema/entry.schema.json; the validation below mirrors it by hand and must be
 kept in sync with it.
 
-Everything lives in <project root>/.learning-log/, which ignores itself in git.
+Everything lives in <project root>/.claude-fomo/, which ignores itself in git.
 The project root is the first folder above the current directory that holds
-.git, otherwise the current directory. LEARNING_LOG_HOME (tests only) names
+.git, otherwise the current directory. CLAUDE_FOMO_HOME (tests only) names
 the store folder itself.
 
     store.py save <entry.json>      validate, upsert, render, print the saved paths
@@ -109,7 +109,7 @@ class EntryError(Exception):
 # ---------------------------------------------------------------- paths
 
 
-STORE_NAME = ".learning-log"
+STORE_NAME = ".claude-fomo"
 GITIGNORE_TEXT = "*\n"
 
 
@@ -124,11 +124,11 @@ def project_root(start=None):
 
 def path_root():
     """The folder that entry file paths are relative to."""
-    return Path.cwd().resolve() if os.environ.get("LEARNING_LOG_HOME") else project_root()
+    return Path.cwd().resolve() if os.environ.get("CLAUDE_FOMO_HOME") else project_root()
 
 
 def store_dir():
-    override = os.environ.get("LEARNING_LOG_HOME")
+    override = os.environ.get("CLAUDE_FOMO_HOME")
     return Path(override).expanduser() if override else project_root() / STORE_NAME
 
 
@@ -1010,7 +1010,7 @@ def render_index(entries):
     def link(entry):
         return '<a href="lessons/%s.html">%s</a>' % (_e(entry["task"]["id"]), _e(entry["task"]["id"]))
 
-    body = ["<header>", '<p class="eyebrow">Learning Log</p>', _text(project, "h1"),
+    body = ["<header>", '<p class="eyebrow">Claude FOMO</p>', _text(project, "h1"),
             "<p>Open a lesson to read it. Re-read each one around its date.</p>", "</header>"]
 
     rows = ['<ul class="lessons">']
@@ -1035,11 +1035,11 @@ def render_index(entries):
     if total:
         found = sum(1 for item in derived if item["result"] == "found")
         practice.append("<li>Derive: %d of %d decisions derived (%d found yourself). "
-                        "Run /learning-log:derive for the next one.</li>" % (len(derived), total, found))
+                        "Run /claude-fomo:derive for the next one.</li>" % (len(derived), total, found))
     if practice:
         body += _section("practice", "To practice", ["<ul>"] + practice + ["</ul>"])
 
-    return _page("Learning Log: " + project, body, "style.css")
+    return _page("Claude FOMO: " + project, body, "style.css")
 
 
 def render_text(entry):
@@ -1191,7 +1191,7 @@ def _cmd_home(args):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(prog="store.py", description="Learning Log local store.")
+    parser = argparse.ArgumentParser(prog="store.py", description="Claude FOMO local store.")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("save", help="validate, upsert, render the HTML, print the saved paths")

@@ -1,12 +1,12 @@
 {
-  "name": "learning-log",
-  "description": "The Learning Log plugin for Claude Code: short lessons from your coding sessions.",
+  "name": "claude-fomo",
+  "description": "The Claude FOMO plugin for Claude Code: short lessons from your coding sessions.",
   "owner": {
     "name": "Mazen Fteha"
   },
   "plugins": [
     {
-      "name": "learning-log",
+      "name": "claude-fomo",
       "source": "./",
       "description": "Turn AI coding sessions into short lessons you only read."
     }
