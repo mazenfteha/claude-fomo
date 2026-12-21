@@ -3,128 +3,172 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Claude FOMO: keep learning from the code your AI agent writes</title>
-<meta name="description" content="A Claude Code plugin. After a coding session, one command writes a short lesson about your own project that you read in your browser.">
-<style>
-:root {
-  --bg: #fbfaf7; --card: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --line: #e4e1da;
-  --accent: #2f5bd3; --code-bg: #f1efe9;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #141416; --card: #1d1d21; --text: #ececf0; --muted: #9a9aa3; --line: #2e2e34;
-    --accent: #8aa8ff; --code-bg: #26262c;
-  }
-}
-* { box-sizing: border-box; }
-body {
-  margin: 0; background: var(--bg); color: var(--text);
-  font: 17px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
-}
-main { max-width: 56rem; margin: 0 auto; padding: 1rem 1.25rem 3rem; }
-a { color: var(--accent); }
-.top { display: flex; justify-content: space-between; align-items: center; padding: .5rem 0 2.5rem; }
-.brand { font-weight: 700; font-size: 1.1rem; }
-h1 { font-size: clamp(2rem, 6vw, 3.1rem); line-height: 1.12; letter-spacing: -.02em; margin: 0 0 1rem; }
-.lead { font-size: 1.2rem; color: var(--muted); max-width: 40rem; margin: 0 0 2rem; }
-h2 { font-size: 1.4rem; margin: 3.5rem 0 1rem; }
-.install { display: grid; gap: .6rem; max-width: 40rem; }
-.cmd-row { display: flex; align-items: stretch; background: var(--code-bg); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-.cmd-row pre { flex: 1; margin: 0; padding: .75rem 1rem; overflow-x: auto; }
-code { font: .95rem/1.5 ui-monospace, "Cascadia Code", Consolas, Menlo, monospace; }
-code.cmd { user-select: all; -webkit-user-select: all; white-space: pre; }
-p code, li code { background: var(--code-bg); padding: .1rem .35rem; border-radius: 5px; white-space: nowrap; }
-.copy {
-  border: 0; border-left: 1px solid var(--line); background: var(--card); color: var(--text);
-  font: inherit; font-size: .85rem; padding: 0 1rem; cursor: pointer;
-}
-.copy:hover { color: var(--accent); }
-.note { color: var(--muted); font-size: .95rem; margin: .75rem 0 0; }
-.demo {
-  display: block; width: 100%; height: 36rem; border: 1px solid var(--line);
-  border-radius: 12px; background: var(--card);
-}
-.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1rem; padding: 0; margin: 0; list-style: none; counter-reset: step; }
-.steps li, .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem; }
-.steps li { counter-increment: step; }
-.steps li::before { content: counter(step); display: block; font-weight: 700; color: var(--accent); font-size: 1.3rem; }
-table { width: 100%; border-collapse: collapse; margin-top: 1.5rem; }
-td { border-top: 1px solid var(--line); padding: .7rem .5rem; vertical-align: top; }
-td:first-child { white-space: nowrap; padding-left: 0; }
-@media (max-width: 34rem) {
-  td { display: block; padding: .5rem 0; }
-  td + td { border-top: 0; padding-top: 0; }
-}
-.trust { columns: 2 16rem; padding-left: 1.2rem; }
-.trust li { margin-bottom: .4rem; }
-footer { border-top: 1px solid var(--line); margin-top: 4rem; padding-top: 1.25rem; color: var(--muted); font-size: .9rem; }
-footer p { margin: .3rem 0; }
-</style>
+<title>Claude FOMO · Keep learning from the code your AI agent writes</title>
+<meta name="description" content="A free Claude Code plugin. Type /claude-fomo:log after a session and get a short lesson about the code you just shipped, with a quiz at the end.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbfaf7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141416" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Claude FOMO">
+<meta property="og:description" content="Keep learning from the code your AI agent writes.">
+<meta property="og:url" content="https://mazenfteha.github.io/claude-fomo/">
+<meta property="og:image" content="https://mazenfteha.github.io/claude-fomo/assets/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="fonts/newsreader-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="styles.css">
+<noscript><style>.reveal,.sheet,.note,.bub,.hand-write{opacity:1!important;transform:none!important;clip-path:none!important}.mk{background-size:100% 100%!important}.draw path{stroke-dashoffset:0!important}.quiz-sec,a[href="#quiz"]{display:none!important}</style></noscript>
 </head>
 <body>
-<main>
-<nav class="top">
-  <span class="brand">Claude FOMO</span>
-  <a href="https://github.com/mazenfteha/claude-fomo">GitHub</a>
-</nav>
+<a class="skip" href="#main">Skip to content</a>
 
-<header>
-  <h1>Keep learning from the code your AI agent writes.</h1>
-  <p class="lead">A Claude Code plugin. After a session, one command writes a short lesson about <em>your</em> project, using your real files, functions and business rules. You read it in your browser.</p>
-  <div class="install">
-    <div class="cmd-row"><pre><code class="cmd">claude plugin marketplace add mazenfteha/claude-fomo</code></pre><button type="button" class="copy">Copy</button></div>
-    <div class="cmd-row"><pre><code class="cmd">claude plugin install claude-fomo@claude-fomo</code></pre><button type="button" class="copy">Copy</button></div>
+<header class="top" id="top">
+  <div class="wrap nav">
+    <a class="brand" href="#top" aria-label="Claude FOMO, back to top">claude-<b>fomo</b></a>
+    <nav class="nav-r" aria-label="Main">
+      <a href="#quiz">Try a lesson</a>
+      <a href="https://github.com/mazenfteha/claude-fomo">GitHub<span aria-hidden="true"> ↗</span></a>
+      <a class="nav-install" href="#install-end" tabindex="-1" aria-hidden="true">Install</a>
+    </nav>
   </div>
-  <p class="note">Then start a new Claude Code session. You need Claude Code, git and Python 3.9 or later. Nothing else to set up.</p>
 </header>
 
-<section>
-  <h2>See a real lesson</h2>
-  <iframe class="demo" src="example.html" title="Example lesson" loading="lazy"></iframe>
-  <p class="note"><a href="example.html">Open the full lesson</a></p>
-</section>
+<main id="main">
+  <!-- 1 · Hero: promise, install, the lesson as the picture -->
+  <section class="wrap hero" aria-labelledby="h1">
+    <div class="hero-copy">
+      <p class="over">A free plugin for Claude Code</p>
+      <h1 id="h1">Keep learning from the code your AI agent writes.</h1>
+      <p class="lead">At the end of a session, type <code>/claude-fomo:log</code>. You get <strong>a short lesson about that exact work</strong>, written from your own files and business rules, with a quiz at the end.</p>
 
-<section>
-  <h2>How it works</h2>
-  <ol class="steps">
-    <li>Work with Claude Code as usual.</li>
-    <li>Type <code>/claude-fomo:log</code> in the same chat.</li>
-    <li>Double-click <code>.claude-fomo/index.html</code> in your project.</li>
-  </ol>
-  <table>
-    <tr><td><code>/claude-fomo:log</code></td><td>Writes a lesson about this session. You type nothing else.</td></tr>
-    <tr><td><code>/claude-fomo:interview</code></td><td>Asks you 2 to 5 questions a senior, PM or customer would ask about this work, and reviews your answers.</td></tr>
-    <tr><td><code>/claude-fomo:derive</code></td><td>Picks decisions you logged before and lets you design them yourself, one hint at a time.</td></tr>
-  </table>
-</section>
+      <div class="install" id="install" aria-label="Install commands">
+        <div class="row"><span class="num" aria-hidden="true">1</span><code>claude plugin marketplace add mazenfteha/claude-fomo</code><button class="copy" type="button" data-copy="claude plugin marketplace add mazenfteha/claude-fomo" aria-label="Copy command 1"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg><svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg><span class="lbl">Copy</span></button></div>
+        <div class="row"><span class="num" aria-hidden="true">2</span><code>claude plugin install claude-fomo@claude-fomo</code><button class="copy" type="button" data-copy="claude plugin install claude-fomo@claude-fomo" aria-label="Copy command 2"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg><svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg><span class="lbl">Copy</span></button></div>
+      </div>
+      <div class="after"><p><strong>Then start a new Claude Code session.</strong></p><span class="req">Needs Claude Code, git and Python 3.9 or later</span></div>
+    </div>
 
-<section>
-  <h2>Stays yours</h2>
-  <ul class="trust">
-    <li>Lessons live in your project, in a folder git ignores by itself.</li>
-    <li>Every lesson is checked for secrets before it's saved.</li>
-    <li>Small sessions (renames, typos, bumps) produce nothing.</li>
-    <li>No accounts, tokens or config files.</li>
-  </ul>
-</section>
+    <figure class="sheet-wrap" aria-label="A real lesson made by the plugin">
+      <div class="sheet">
+        <p class="eyebrow">Lesson · loyalty-api · LOY-214</p>
+        <h2 class="sheet-title">Take loyalty points back when an order is refunded</h2>
+        <h3>How it works</h3>
+        <p id="rule">A refund writes a negative <code>refund_reversal</code> row to <code>points_ledger</code>. <span class="mk">A balance is never a number I edit</span>: it’s the sum of the member’s ledger rows.</p>
+        <h3>What surprised me</h3>
+        <p>Tiers read lifetime points, not the balance. A refund never drops a member from Gold to Silver.</p>
+        <h3>What could bite again</h3>
+        <div class="box" id="trap">Stripe retries webhooks. Only the unique index on <code>source_refund_id</code> stops a <span class="mk mk-2">double reversal</span>.</div>
+        <a class="qz" href="#quiz"><span>4 quiz questions about your project</span><span class="go">Start quiz <span aria-hidden="true">→</span></span></a>
+      </div>
+      <div class="note n1" aria-hidden="true"><span class="hand hand-write">your business rule, in plain words</span><svg class="draw" width="90" height="40" viewBox="0 0 90 40"><path d="M4 6c20 4 52 6 80 28m0 0l-10-1m10 1l-2-10"/></svg></div>
+      <div class="note n2" aria-hidden="true"><span class="hand hand-write">made from your real files</span></div>
+      <div class="note n3" aria-hidden="true"><svg class="draw" width="90" height="34" viewBox="0 0 90 34"><path d="M4 28c26-2 56-8 80-22m0 0l-10 0m10 0l-4 9"/></svg><span class="hand hand-write">the trap you’d hit again</span></div>
+      <figcaption class="sr">The example lesson from the plugin’s repository, with notes pointing at the business rule and the trap.</figcaption>
+    </figure>
+  </section>
 
-<footer>
-  <p>MIT licensed. <a href="https://github.com/mazenfteha/claude-fomo">Source on GitHub</a>.</p>
-  <p>Built on ideas from <a href="https://github.com/swastij/claude-log-skill">swastij/claude-log-skill</a>, <a href="https://github.com/EricJujianZou/rederive">EricJujianZou/rederive</a> and <a href="https://github.com/AbdulrahmanMasoud/comprende">AbdulrahmanMasoud/comprende</a>.</p>
-</footer>
+  <!-- 2 · The problem, as a moment -->
+  <section class="moment" aria-labelledby="moment-h">
+    <div class="wrap moment-grid">
+      <div class="reveal">
+        <h2 id="moment-h">You shipped it three weeks ago. Can you explain it today?</h2>
+        <p class="sub">The agent wrote it, the tests passed, you moved on. The understanding stayed in the chat. Claude FOMO keeps it in your project, one lesson per task.</p>
+      </div>
+      <div class="chat" id="chat" aria-label="A conversation three weeks later">
+        <div class="bub them"><small>Product · 3 weeks later</small>Quick one: if someone refunds after spending their points, do we go negative?</div>
+        <div class="typing" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="bub you">uhh. Let me check what Claude did…</div>
+        <span class="hand hand-write fomo">← that’s the FOMO</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 · Quiz from a real lesson -->
+  <section class="quiz-sec" id="quiz" aria-labelledby="quiz-h">
+    <div class="wrap quiz-grid">
+      <div class="reveal">
+        <h2 id="quiz-h">Every lesson ends with a quiz about your own code.</h2>
+        <p class="sub">These four come from the example lesson in the repo. In yours, the questions are about your files.</p>
+      </div>
+      <div class="qcard reveal" id="qcard" aria-live="polite">
+        <div class="qhead"><span class="tag" id="q-tag">Predict · from lesson LOY-214</span><span class="dots" id="q-dots" aria-hidden="true"></span></div>
+        <h3 id="q-text">A member earned 200 points on a $100 order, spent 150 of them, then gets a $50 refund. What happens to their points?</h3>
+        <div class="opts" id="q-opts" role="group" aria-labelledby="q-text">
+          <button type="button" class="opt">Balance goes to −50 until they earn more</button>
+          <button type="button" class="opt" data-right>50 are reversed, 50 are noted as unrecovered, balance is 0</button>
+          <button type="button" class="opt">Nothing, because the points were already spent</button>
+        </div>
+        <div class="explain" id="q-explain" hidden>
+          <p id="q-answer"></p>
+          <p class="src">From <code id="q-file"></code></p>
+          <button type="button" class="next" id="q-next">Next question <span aria-hidden="true">→</span></button>
+        </div>
+        <div class="done" id="q-done" hidden>
+          <p class="score" id="q-score"></p>
+          <p class="sub" id="q-msg"></p>
+          <div class="done-actions"><a class="btn" href="#install-end">Install it</a><button type="button" class="link" id="q-restart">Start over</button></div>
+        </div>
+      </div>
+      <p class="quiz-js sr">Answers for each question appear after you pick an option.</p>
+    </div>
+  </section>
+
+  <!-- 4 · How it works -->
+  <section class="how-sec" aria-labelledby="how-h">
+    <div class="wrap how">
+      <div class="reveal"><h2 id="how-h">How it works</h2><p class="sub">Nothing to set up. It runs inside the chat you already have.</p></div>
+      <div>
+        <ol class="list">
+          <li class="item reveal"><span class="k" aria-hidden="true">1</span><div><h3>Work with Claude Code as usual</h3><p>Build the feature, fix the bug, refactor the module.</p></div></li>
+          <li class="item reveal"><span class="k" aria-hidden="true">2</span><div><h3>Type <code>/claude-fomo:log</code> in the same chat</h3><p>It reads the chat and the git diff, then writes the lesson.</p></div></li>
+          <li class="item reveal"><span class="k" aria-hidden="true">3</span><div><h3>Open the lesson in your browser</h3><p>Double-click <code>.claude-fomo/index.html</code> in your project.</p></div></li>
+        </ol>
+        <div class="cmds reveal">
+          <h3>The three commands</h3>
+          <div class="cmd"><button type="button" class="cmd-copy" data-copy="/claude-fomo:log" aria-label="Copy /claude-fomo:log">/claude-fomo:log<span class="hint">Copy</span></button><p>Writes a lesson about this session. You type nothing else.</p></div>
+          <div class="cmd"><button type="button" class="cmd-copy" data-copy="/claude-fomo:interview" aria-label="Copy /claude-fomo:interview">/claude-fomo:interview<span class="hint">Copy</span></button><p><span class="opt-tag">Optional</span> Asks 2 to 5 questions a senior engineer, a PM or a customer would ask about the work, and reviews your answers.</p></div>
+          <div class="cmd"><button type="button" class="cmd-copy" data-copy="/claude-fomo:derive" aria-label="Copy /claude-fomo:derive">/claude-fomo:derive<span class="hint">Copy</span></button><p><span class="opt-tag">Optional</span> Re-design past decisions yourself, one hint at a time.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5 · Trust -->
+  <section class="trust-sec" aria-label="Privacy and honesty">
+    <div class="wrap"><div class="trust">
+      <div class="reveal"><h3>Saved in your project</h3><p>Lessons are plain files on your computer, in a folder git ignores.</p></div>
+      <div class="reveal"><h3>Checked for secrets</h3><p>Anything that looks like a key, token or password is rejected before it’s saved.</p></div>
+      <div class="reveal"><h3>Small work, no lesson</h3><p>Typos, renames and version bumps produce nothing. An empty log beats a padded one.</p></div>
+      <div class="reveal"><h3>No account, no setup</h3><p>No sign-up, no tracking. Install, start a new session, done.</p></div>
+    </div></div>
+  </section>
+
+  <!-- 6 · Closing install -->
+  <section class="end" id="install-end" aria-labelledby="end-h">
+    <div class="wrap">
+      <h2 id="end-h" class="reveal">Don’t miss out on what your own code does.</h2>
+      <p class="sub reveal">Two commands, then start a new Claude Code session.</p>
+      <div class="install reveal" aria-label="Install commands">
+        <div class="row"><span class="num" aria-hidden="true">1</span><code>claude plugin marketplace add mazenfteha/claude-fomo</code><button class="copy" type="button" data-copy="claude plugin marketplace add mazenfteha/claude-fomo" aria-label="Copy command 1"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg><svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg><span class="lbl">Copy</span></button></div>
+        <div class="row"><span class="num" aria-hidden="true">2</span><code>claude plugin install claude-fomo@claude-fomo</code><button class="copy" type="button" data-copy="claude plugin install claude-fomo@claude-fomo" aria-label="Copy command 2"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h.5"/></svg><svg class="tick" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7"/></svg><span class="lbl">Copy</span></button></div>
+      </div>
+      <p class="req reveal">Needs Claude Code, git and Python 3.9 or later.</p>
+    </div>
+  </section>
 </main>
-<script>
-document.querySelectorAll(".copy").forEach(function (button) {
-  button.addEventListener("click", function () {
-    var code = button.parentNode.querySelector("code");
-    function selectIt() { window.getSelection().selectAllChildren(code); }
-    if (!navigator.clipboard) { selectIt(); return; }
-    navigator.clipboard.writeText(code.textContent).then(function () {
-      button.textContent = "Copied";
-      setTimeout(function () { button.textContent = "Copy"; }, 1500);
-    }, selectIt);
-  });
-});
-</script>
+
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <p>claude-fomo · MIT license · <a href="https://github.com/mazenfteha/claude-fomo">github.com/mazenfteha/claude-fomo</a></p>
+    <p>Built on <a href="https://github.com/swastij/claude-log-skill">claude-log-skill</a>, <a href="https://github.com/EricJujianZou/rederive">rederive</a> and <a href="https://github.com/AbdulrahmanMasoud/comprende">comprende</a>.</p>
+  </div>
+</footer>
+
+<div class="sr" id="live" aria-live="polite"></div>
+<script src="main.js" defer></script>
 </body>
 </html>

@@ -1,0 +1,91 @@
+/* Claude FOMO · design tokens (Direction B, "Margin notes")
+   Same values as tokens.json. Light is the default; dark follows the visitor's system setting.
+   Colours match the lesson page the plugin generates (#fbfaf7 paper, #2f5bd3 accent) on purpose. */
+
+:root {
+  /* Colour · light */
+  --color-bg: #fbfaf7;          /* page ground, same as the lesson page */
+  --color-paper: #ffffff;       /* cards, install box, lesson sheet */
+  --color-ink: #1d1d1f;         /* text, borders that carry weight, hard shadow */
+  --color-mute: #66666c;        /* secondary text (5.6:1 on bg) */
+  --color-line: #e4e1da;        /* hairlines, quiet borders */
+  --color-code: #f1efe9;        /* inline code ground */
+  --color-blue: #2f5bd3;        /* links, step numbers, command names */
+  --color-pen: #2f5bd3;         /* handwritten notes and arrows */
+  --color-mark: #ffe86b;        /* highlighter */
+  --color-ok: #1f7a4d;          /* copied, right answer */
+  --color-bad: #b3261e;         /* wrong answer */
+  --color-invert-bg: #1d1d1f;   /* the dark "three weeks later" band */
+  --color-invert-ink: #fbfaf7;
+  --color-invert-mute: #b9b8b3;
+  --color-bubble-them: #34343a;
+  --color-bubble-you: #2f5bd3;
+  --color-invert-hand: #ffe86b;
+
+  /* Type families */
+  --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-hand: "Caveat", "Segoe Print", "Comic Sans MS", cursive;
+  --font-lesson: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; /* the plugin's own lesson font */
+
+  /* Type scale (size / line-height). Fluid sizes clamp between phone (390) and desktop (1440). */
+  --text-display: clamp(42px, 5.4vw, 68px);   /* h1, Newsreader 400, lh 1.02, ls -0.025em */
+  --text-h2: clamp(32px, 3.8vw, 48px);        /* section titles, Newsreader 400, lh 1.06, ls -0.02em */
+  --text-h3-serif: 22px;                      /* trust titles, quiz question 24px, lh 1.2 */
+  --text-lead: 18.5px;                        /* hero intro, lh 1.6 (17px on phones) */
+  --text-body: 16.5px;                        /* body, lh 1.6 */
+  --text-small: 15px;                         /* notes, captions */
+  --text-label: 13px;                         /* tiny labels, never smaller */
+  --text-code: 13px;                          /* install commands */
+  --text-hand: 23px;                          /* handwritten notes, lh 1.1 (26px in the dark band) */
+
+  /* Spacing (4px base) */
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
+  --space-5: 20px; --space-6: 24px; --space-7: 28px; --space-8: 32px;
+  --space-9: 44px; --space-10: 64px; --space-11: 72px; --space-12: 104px; --space-13: 120px;
+
+  /* Layout */
+  --page-max: 1180px;   /* content width */
+  --gutter: 28px;       /* 18px on phones */
+
+  /* Radius */
+  --radius-xs: 3px;  /* lesson sheet */
+  --radius-sm: 4px;  /* install box, quiz card, buttons */
+  --radius-md: 6px;  /* quiz options */
+  --radius-lg: 16px; /* chat bubbles */
+
+  /* Shadow */
+  --shadow-hard: 5px 5px 0 var(--color-ink);                   /* install box, quiz card */
+  --shadow-sheet: 0 1px 0 var(--color-line), 0 24px 60px -30px rgba(40, 30, 0, .28);
+
+  /* Motion */
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --dur-fast: 150ms;    /* hover, focus */
+  --dur-mark: 900ms;    /* highlighter sweep */
+  --dur-draw: 1100ms;   /* handwritten arrow draw */
+  --dur-copied: 1600ms; /* how long "Copied" stays */
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #141416;
+    --color-paper: #1d1d21;
+    --color-ink: #ececf0;
+    --color-mute: #9a9aa3;
+    --color-line: #2e2e34;
+    --color-code: #26262c;
+    --color-blue: #8aa8ff;
+    --color-pen: #9db6ff;
+    --color-mark: rgba(255, 226, 92, .30);
+    --color-ok: #5fd39a;
+    --color-bad: #ff8a80;
+    --color-invert-bg: #202025;
+    --color-invert-ink: #ececf0;
+    --color-invert-mute: #9a9aa3;
+    --color-bubble-them: #34343c;
+    --color-bubble-you: #2f5bd3;
+    --color-invert-hand: #ffe86b;
+    --shadow-sheet: 0 1px 0 var(--color-line), 0 24px 60px -30px rgba(0, 0, 0, .6);
+  }
+}

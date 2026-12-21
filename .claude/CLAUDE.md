@@ -65,9 +65,11 @@ claude-fomo/
 ├── examples/
 │   ├── entry.example.json
 │   └── entry.example.html        # rendered output, styles inlined
-├── site/
-│   └── index.html                # landing page, deployed by .github/workflows/pages.yml
-├── .github/workflows/pages.yml   # publishes site/ + the example lesson to GitHub Pages
+├── site/                         # landing page from the design handoff: no build step, self-hosted fonts
+│   ├── index.html, styles.css, main.js
+│   ├── tokens.css                # colours, type, spacing, motion; change styling here
+│   └── fonts/, assets/
+├── .github/workflows/pages.yml   # publishes site/ to GitHub Pages
 ├── tests/
 │   ├── test_store.py
 │   └── test_site.py              # guards the landing page and its deploy
