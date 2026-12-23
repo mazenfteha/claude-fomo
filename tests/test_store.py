@@ -671,7 +671,12 @@ class HtmlTests(StoreTestCase):
         css = (self.home / "style.css").read_text(encoding="utf-8")
         self.assertIn("prefers-color-scheme: dark", css)
         self.assertNotIn("@import", css)
-        self.assertNotIn("url(", css)
+        urls = re.findall(r"url\(([^)]*)\)", css)
+        self.assertEqual(len(urls), 4)
+        for url in urls:
+            self.assertTrue((self.home / url.strip("\"'")).exists(), url)
+        self.assertNotIn("http", css)
+        self.assertNotIn("letter-spacing", css)  # it breaks joined Arabic letters
         self.assertEqual((self.home / ".version").read_text(encoding="utf-8"), store.PLUGIN_VERSION)
 
     def test_version_change_rerenders_all(self):
@@ -696,6 +701,28 @@ class HtmlTests(StoreTestCase):
     def test_plugin_version_matches_manifest(self):
         manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
         self.assertEqual(store.PLUGIN_VERSION, manifest["version"])
+
+
+class FontTests(StoreTestCase):
+    def test_fonts_and_licences_are_copied(self):
+        self.save(example())
+        names = {p.name for p in (self.home / "fonts").iterdir()}
+        self.assertEqual(names, {p.name for p in store.FONTS_SRC.iterdir() if p.name != "fonts.css"})
+
+    def test_missing_font_source_does_not_block_a_save(self):
+        with mock.patch.object(store, "FONTS_SRC", self.home / "nope"):
+            self.assertEqual(self.save(example())["status"], "new")
+
+    def test_unwritable_fonts_do_not_block_a_save(self):
+        (self.home / "fonts").write_text("a file, not a folder", encoding="utf-8")
+        self.assertEqual(self.save(example())["status"], "new")
+
+    def test_cut_short_font_is_replaced(self):
+        self.save(example())
+        font = self.home / "fonts" / "inter-latin-var.woff2"
+        font.write_bytes(b"x")
+        store.write_site()
+        self.assertEqual(font.stat().st_size, (store.FONTS_SRC / font.name).stat().st_size)
 
 
 class ReviewFixTests(StoreTestCase):

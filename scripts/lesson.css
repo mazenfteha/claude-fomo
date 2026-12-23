@@ -1,0 +1,49 @@
+/* Claude FOMO lesson pages. store.py writes this file to .claude-fomo/style.css.
+   Colours and type follow site/tokens.css, so lessons match the landing page.
+   Lessons can be in any language: use logical properties, and never add extra
+   space between letters, because it breaks joined Arabic letters. */
+
+@font-face { font-family: "Newsreader"; font-weight: 400 500; font-display: swap; src: url("fonts/newsreader-latin-var.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 400 600; font-display: swap; src: url("fonts/inter-latin-var.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400 500; font-display: swap; src: url("fonts/jetbrains-mono-latin-var.woff2") format("woff2"); }
+@font-face { font-family: "Caveat"; font-weight: 500; font-display: swap; src: url("fonts/caveat-latin-var.woff2") format("woff2"); }
+
+:root {
+  color-scheme: light dark;
+  --bg: #fbfaf7; --paper: #ffffff; --ink: #1d1d1f; --mute: #66666c; --line: #e4e1da;
+  --code: #f1efe9; --blue: #2f5bd3; --bubble: #2f5bd3; --mark: #ffe86b;
+  --ok: #1f7a4d; --warn: #8f5a00; --bad: #b3261e;
+  --inv: #1d1d1f; --inv-ink: #fbfaf7; --inv-mute: #b9b8b3; --inv-mark: rgba(255, 232, 107, .32); --inv-hand: #ffe86b;
+  --serif: "Newsreader", Georgia, "Noto Naskh Arabic", "Times New Roman", serif;
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Naskh Arabic", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --hand: "Caveat", "Segoe Print", "Comic Sans MS", cursive;
+  --gutter: 28px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141416; --paper: #1d1d21; --ink: #ececf0; --mute: #9a9aa3; --line: #2e2e34;
+    --code: #26262c; --blue: #8aa8ff; --mark: rgba(255, 226, 92, .30);
+    --ok: #5fd39a; --warn: #f0b44c; --bad: #ff8a80;
+    --inv: #202025; --inv-ink: #ececf0; --inv-mute: #9a9aa3;
+  }
+}
+
+/* ---------- Base ---------- */
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16.5px/1.6 var(--sans); -webkit-font-smoothing: antialiased; overflow-wrap: break-word; }
+h1, h2, h3, p, ol, ul, dl, dd, pre { margin: 0; padding: 0; }
+ol, ul { list-style: none; }
+a { color: inherit; text-underline-offset: 3px; }
+code { font: .86em var(--mono); background: var(--code); border-radius: 4px; padding: .1em .35em; overflow-wrap: anywhere; }
+mark {
+  color: inherit; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  background: linear-gradient(transparent 55%, var(--mark) 55%, var(--mark) 95%, transparent 95%);
+}
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 4px; }
+::selection { background: var(--mark); color: var(--ink); }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; }
+}

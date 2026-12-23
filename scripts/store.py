@@ -27,6 +27,7 @@ import html
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -823,51 +824,9 @@ VERDICT_LABELS = {"solid": "Solid", "partial": "Partial", "missed": "Missed", "s
 DERIVE_LABELS = {"found": "found it myself", "hinted": "needed hints", "told": "was told"}
 TECH_DEBT_KINDS = ("workaround", "deferred")
 
-STYLE_CSS = """\
-:root {
-  --bg: #fbfaf7; --card: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --line: #e4e1da;
-  --accent: #2f5bd3; --code-bg: #f1efe9;
-  --solid: #1f7a4d; --partial: #a86a00; --missed: #b3261e; --skipped: #6b6b70;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #141416; --card: #1d1d21; --text: #ececf0; --muted: #9a9aa3; --line: #2e2e34;
-    --accent: #8aa8ff; --code-bg: #26262c;
-    --solid: #5fd39a; --partial: #f0b44c; --missed: #ff8a80; --skipped: #9a9aa3;
-  }
-}
-* { box-sizing: border-box; }
-body {
-  margin: 0; background: var(--bg); color: var(--text);
-  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Naskh Arabic", sans-serif;
-}
-main { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
-nav a, a { color: var(--accent); }
-header { border-bottom: 1px solid var(--line); margin-bottom: 1.5rem; padding-bottom: 1rem; }
-.eyebrow { color: var(--muted); font-size: .85rem; letter-spacing: .04em; margin: 0; text-transform: uppercase; }
-h1 { font-size: 1.7rem; line-height: 1.25; margin: .25rem 0 .75rem; }
-h2 { font-size: 1.15rem; margin: 2rem 0 .75rem; }
-h3 { font-size: 1.05rem; margin: 0 0 .25rem; }
-.meta { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: 0; }
-.meta div { display: flex; gap: .4rem; }
-.meta dt { color: var(--muted); }
-.meta dd { margin: 0; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin: .75rem 0; padding: .9rem 1rem; }
-.card p { margin: .35rem 0; }
-.tag, .files, .date, .due { color: var(--muted); font-size: .9rem; }
-code { background: var(--code-bg); border-radius: 4px; font-size: .9em; padding: .1em .3em; overflow-wrap: anywhere; }
-pre { background: var(--code-bg); border-radius: 8px; overflow-x: auto; padding: .75rem 1rem; }
-pre code { background: none; padding: 0; }
-details { margin-top: .5rem; }
-summary { color: var(--accent); cursor: pointer; font-weight: 600; }
-.verdict, .result { border-radius: 999px; font-size: .8rem; font-weight: 600; padding: .1rem .55rem; border: 1px solid currentColor; }
-.solid, .found { color: var(--solid); }
-.partial, .hinted { color: var(--partial); }
-.missed, .told { color: var(--missed); }
-.skipped { color: var(--skipped); }
-ul.lessons { list-style: none; padding: 0; }
-ul.lessons li { border-bottom: 1px solid var(--line); padding: .5rem 0; }
-"""
+# The styles are the landing page's. The fonts come from it too, so both always match.
+STYLE_PATH = Path(__file__).resolve().parent / "lesson.css"
+FONTS_SRC = Path(__file__).resolve().parent.parent / "site" / "fonts"
 
 
 def _e(value):
@@ -1066,14 +1025,34 @@ def _write_if_changed(path, text):
         _write_atomic(path, text)
 
 
+def copy_fonts(folder):
+    """Copy missing or incomplete fonts, with their licences, into folder/fonts.
+
+    Without them the pages fall back to system fonts, so a failure never blocks a save.
+    """
+    target = folder / "fonts"
+    try:
+        for src in sorted(FONTS_SRC.glob("*.woff2")) + sorted(FONTS_SRC.glob("OFL-*.txt")):
+            dest = target / src.name
+            if dest.exists() and dest.stat().st_size == src.stat().st_size:
+                continue
+            target.mkdir(exist_ok=True)
+            partial = target / (src.name + ".part")
+            shutil.copyfile(str(src), str(partial))
+            os.replace(str(partial), str(dest))
+    except OSError:
+        pass
+
+
 def write_site(changed=None):
-    """Write style.css, the changed lesson page and index.html; return the index path.
+    """Write style.css, the fonts, the changed lesson page and index.html; return the index path.
 
     changed is the JSON path of the lesson that was just saved. After a plugin update
     (.version differs) every lesson page is re-rendered, so pages never mix layouts.
     """
     folder = ensure_store()
-    _write_if_changed(folder / "style.css", STYLE_CSS)
+    _write_if_changed(folder / "style.css", STYLE_PATH.read_text(encoding="utf-8"))
+    copy_fonts(folder)
     version_path = folder / ".version"
     current = version_path.read_text(encoding="utf-8").strip() if version_path.exists() else None
     pairs = list(iter_entries())
