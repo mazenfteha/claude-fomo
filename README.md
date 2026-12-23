@@ -19,6 +19,17 @@ claude plugin install claude-fomo@claude-fomo
 
 Then start a new Claude Code session.
 
+## Update
+
+When a new version is out, run:
+
+```bash
+claude plugin marketplace update claude-fomo
+claude plugin update claude-fomo@claude-fomo
+```
+
+Then start a new Claude Code session. Your lessons are kept. If the new version changes how lessons look, a project's old lessons switch over the next time you save one there.
+
 ## Use it
 
 1. Work with Claude Code as usual.
@@ -74,7 +85,7 @@ This plugin used to be called Learning Log. If you installed it under that name,
 | The command doesn't appear | Start a new session after installing. Type the full name, `/claude-fomo:log`. |
 | "Nothing worth logging" | The session was small, or you ran it in a new, empty chat. Run it in the chat where the work happened. |
 | "Python was not found" on Windows | Install Python 3.9+ from python.org. The plugin tries `python3`, `python` and `py -3`. |
-| An update doesn't show up | Run `claude plugin marketplace update claude-fomo`, then `claude plugin update claude-fomo@claude-fomo`, then start a new session. |
+| An update doesn't show up | Run both commands in [Update](#update), in that order, then start a new session. |
 
 ## How it works
 
