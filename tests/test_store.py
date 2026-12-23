@@ -755,6 +755,19 @@ class HtmlTests(StoreTestCase):
         self.assertEqual(store.PLUGIN_VERSION, manifest["version"])
 
 
+def example_page():
+    """examples/entry.example.html: the example lesson, with the styles inlined and the site's fonts."""
+    css = store.STYLE_PATH.read_text(encoding="utf-8").replace('url("fonts/', 'url("../site/fonts/')
+    link = '<link rel="stylesheet" href="../style.css">'
+    return store.render_html(example(), back=None).replace(link, "<style>\n" + css + "</style>")
+
+
+class ExampleTests(unittest.TestCase):
+    def test_example_page_is_current(self):
+        page = (ROOT / "examples" / "entry.example.html").read_text(encoding="utf-8")
+        self.assertTrue(page == example_page(), "stale: from tests/, write test_store.example_page() to it as UTF-8")
+
+
 class FontTests(StoreTestCase):
     def test_fonts_and_licences_are_copied(self):
         self.save(example())

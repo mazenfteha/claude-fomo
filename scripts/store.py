@@ -816,10 +816,10 @@ def _is_inside(path, folder):
 # ---------------------------------------------------------------- html
 #
 # Readable output is HTML rendered from the JSON. Pages use no JavaScript and no
-# network: answers hide in <details>, styles live in one shared style.css. Every
+# network: answers hide in <details>, styles and fonts are copied next to the pages. Every
 # value from an entry is escaped, because lesson text comes from transcripts and code.
 
-PLUGIN_VERSION = "0.3.0"
+PLUGIN_VERSION = "0.4.0"
 VERDICT_LABELS = {"solid": "Solid", "partial": "Partial", "missed": "Missed", "skipped": "Skipped"}
 DERIVE_LABELS = {"found": "found it myself", "hinted": "needed hints", "told": "was told"}
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -1035,7 +1035,7 @@ def render_index(entries):
                     '<p class="small"><span class="risk-%s">%s risk</span>, %s, %s</p><p class="small dates">%s</p></li>' % (
                         _e(task["id"]), _e(task["title"]), task["risk"], task["risk"].capitalize(),
                         _plural(len(entry["decisions"]), "decision"), _plural(len(entry["quiz"]), "quiz question"),
-                        ",<br> ".join(dates)))
+                        " ".join("<span>%s</span>" % date for date in dates)))
 
     aside = []
     total = sum(len(entry["decisions"]) for entry in entries)

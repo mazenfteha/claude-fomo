@@ -1,7 +1,7 @@
 {
   "name": "claude-fomo",
   "displayName": "Claude FOMO",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Turn AI coding sessions into short, project-specific lessons you only read. /claude-fomo:log saves each lesson in your project's .claude-fomo folder as a page you open in the browser; /claude-fomo:interview grills you on the session; /claude-fomo:derive lets you re-design your logged decisions yourself.",
   "author": {
     "name": "Mazen Fteha"
