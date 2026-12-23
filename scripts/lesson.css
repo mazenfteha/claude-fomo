@@ -74,15 +74,15 @@ strong { font-weight: 600; }
 .jump a { color: var(--mute); text-decoration: none; padding: 8px 0; }
 .jump a:hover { color: var(--ink); background: linear-gradient(transparent 55%, var(--mark) 55%, var(--mark) 80%, transparent 80%); }
 
-section { border-top: 1px solid var(--line); padding-block: 64px; }
-section > .wrap { display: grid; grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr); gap: 24px 64px; align-items: start; }
+main > section { border-top: 1px solid var(--line); padding-block: 64px; }
+main > section > .wrap { display: grid; grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr); gap: 24px 64px; align-items: start; }
 .head { position: sticky; top: 28px; }
 .head .hand { margin-top: 14px; }
 .lead { font: 400 21px/1.55 var(--serif); }
 
 /* What could bite again: the landing page's dark band */
-.dark { --mark: var(--inv-mark); background: var(--inv); color: var(--inv-ink); border-top: 0; }
-.dark + section { border-top: 0; }
+main > .dark { --mark: var(--inv-mark); background: var(--inv); color: var(--inv-ink); border-top: 0; }
+main > .dark + section { border-top: 0; }
 .dark .body { font: 400 24px/1.45 var(--serif); }
 .dark .hand { color: var(--inv-hand); font-size: 27px; }
 
@@ -140,11 +140,35 @@ summary:hover { border-color: var(--ink); background: var(--mark); }
 .answer { margin-top: 16px; border-inline-start: 3px solid var(--blue); padding-inline-start: 14px; }
 .answer > * + * { margin-top: 6px; }
 
+/* ---------- Home page ---------- */
+.intro { color: var(--mute); margin-top: 14px; max-width: 36em; }
+.home { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 48px 64px; padding-bottom: 80px; align-items: start; }
+.home.single { grid-template-columns: minmax(0, 1fr); }
+.lessons { border-top: 1px solid var(--ink); }
+.lessons li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 24px; padding: 24px 0; border-bottom: 1px solid var(--line); }
+.lessons h2 { font-size: 25px; line-height: 1.25; }
+.lessons a { text-decoration: none; }
+.lessons a::after { content: ""; position: absolute; inset: 0; } /* the whole row opens the lesson */
+.lessons li:hover a { background: linear-gradient(transparent 55%, var(--mark) 55%, var(--mark) 95%, transparent 95%); }
+.lessons .small { grid-column: 1; }
+.lessons .dates { grid-area: 1 / 2 / span 2; text-align: end; padding-top: 5px; }
+aside h2 { font-size: 26px; margin-bottom: 10px; }
+aside section + section { margin-top: 44px; }
+aside li { padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 15.5px; }
+progress { appearance: none; display: block; width: 100%; height: 6px; margin: 12px 0 8px; border: 0; border-radius: 3px; background: var(--line); overflow: hidden; }
+progress::-webkit-progress-bar { background: var(--line); }
+progress::-webkit-progress-value { background: var(--ok); }
+progress::-moz-progress-bar { background: var(--ok); }
+
 @media (max-width: 820px) {
+  .home { grid-template-columns: minmax(0, 1fr); }
+  .lessons li { grid-template-columns: minmax(0, 1fr); }
+  .lessons .dates { grid-area: auto; text-align: start; padding-top: 0; }
+  .dates br { display: none; }
   :root { --gutter: 18px; }
   header { padding-block: 28px 40px; }
-  section { padding-block: 44px; }
-  section > .wrap { grid-template-columns: minmax(0, 1fr); }
+  main > section { padding-block: 44px; }
+  main > section > .wrap { grid-template-columns: minmax(0, 1fr); }
   .head { position: static; }
   .lead { font-size: 19px; }
   .dark .body { font-size: 21px; }

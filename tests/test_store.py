@@ -843,7 +843,35 @@ class IndexTests(StoreTestCase):
 
     def test_index_derive_progress_line(self):
         self.save(example())
-        self.assertIn("Derive: 2 of 4 decisions derived (1 found yourself)", self.index())
+        self.assertIn("2 of 4 decisions derived, 1 found yourself", self.index())
+
+    def test_lesson_row_shows_risk_counts_and_dates(self):
+        self.save(example())
+        index = self.index()
+        for text in ("High risk", "4 decisions", "4 quiz questions", "14 Oct 2026", "re-read 17 Oct 2026"):
+            self.assertIn(text, index)
+
+    def test_no_side_column_when_nothing_to_show(self):
+        entry = entry_no_interview()
+        entry["decisions"], entry["derive"] = [], []
+        self.save(entry)
+        self.assertNotIn("<aside", self.index())
+
+    def test_side_column_when_there_is_something_to_practice(self):
+        self.save(example())
+        self.assertIn("<aside", self.index())
+
+    def test_index_without_dates_renders(self):
+        entry = example()
+        del entry["task"]["created_at"]
+        self.assertNotIn("None", store.render_index([entry]))
+
+    def test_index_values_are_escaped(self):
+        entry = example()
+        entry["task"]["title"] = "<b>t</b>"
+        entry["decisions"][3]["title"] = "<b>d</b>"
+        entry["interview"][1]["question"] = "<b>q</b>"
+        self.assertNotIn("<b>", store.render_index([entry]))
 
     def test_deleted_index_is_restored(self):
         self.save(entry_no_interview())
@@ -897,7 +925,7 @@ class DeriveTests(StoreTestCase):
         self.add([{"decision": self.TITLE, "result": "found", "better_idea": None}])
         self.assertIn('id="derived"', result["html"].read_text(encoding="utf-8"))
         index = (self.home / "index.html").read_text(encoding="utf-8")
-        self.assertIn("Derive: 1 of 4 decisions derived (1 found yourself)", index)
+        self.assertIn("1 of 4 decisions derived, 1 found yourself", index)
 
     def test_draft_in_tmp_is_removed(self):
         self.save(entry_no_derive())

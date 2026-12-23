@@ -848,10 +848,6 @@ def _code(value):
     return "<code>%s</code>" % _e(value)
 
 
-def _date(value):
-    return parse_datetime(value).date().isoformat() if value else None
-
-
 def _nice_date(value):
     """14 Oct 2026, from a date or date-time. Fixed names, so the system locale can't change them."""
     day = parse_datetime(value).date()
@@ -1019,43 +1015,58 @@ def _quiz_html(items):
 
 
 def render_index(entries):
-    """index.html: every lesson, tech debt and what to practice. Empty sections are left out."""
+    """index.html: every lesson, what to practice and tech debt. Empty sections are left out."""
     entries = sorted(entries, key=lambda e: e["task"].get("created_at", ""), reverse=True)
     project = entries[0]["task"]["project"] if entries else project_root().name
 
     def link(entry):
         return '<a href="lessons/%s.html">%s</a>' % (_e(entry["task"]["id"]), _e(entry["task"]["id"]))
 
-    body = ["<header>", '<p class="eyebrow">Claude FOMO</p>', _text(project, "h1"),
-            "<p>Open a lesson to read it. Re-read each one around its date.</p>", "</header>"]
+    def aside_section(section_id, heading, parts):
+        return ['<section id="%s">' % section_id, "<h2>%s</h2>" % heading] + parts + ["</section>"]
 
-    rows = ['<ul class="lessons">']
+    rows = []
     for entry in entries:
         task = entry["task"]
         due = (entry.get("review") or {}).get("due")
-        rows.append('<li><span class="date">%s</span> <a dir="auto" href="lessons/%s.html">%s</a>%s</li>' % (
-            _e(_date(task.get("created_at")) or ""), _e(task["id"]), _e(task["title"]),
-            ' <span class="due">re-read %s</span>' % _e(due) if due else ""))
-    rows.append("</ul>")
-    body += _section("lessons", "Lessons", rows)
+        dates = [_nice_date(task["created_at"])] if task.get("created_at") else []
+        dates += ["re-read " + _nice_date(due)] if due else []
+        rows.append('<li><h2><a dir="auto" href="lessons/%s.html">%s</a></h2>'
+                    '<p class="small"><span class="risk-%s">%s risk</span>, %s, %s</p><p class="small dates">%s</p></li>' % (
+                        _e(task["id"]), _e(task["title"]), task["risk"], task["risk"].capitalize(),
+                        _plural(len(entry["decisions"]), "decision"), _plural(len(entry["quiz"]), "quiz question"),
+                        ",<br> ".join(dates)))
 
-    debt = ['<li dir="auto"><strong>%s</strong> (%s): %s</li>' % (_e(d["title"]), _e(d["kind"]), link(entry))
-            for entry in entries for d in entry["decisions"] if d["kind"] in TECH_DEBT_KINDS]
-    if debt:
-        body += _section("tech-debt", "Tech debt", ["<ul>"] + debt + ["</ul>"])
-
-    practice = ['<li dir="auto">Interview: &ldquo;%s&rdquo; (%s): %s</li>' % (_e(item["question"]), item["verdict"], link(entry))
-                for entry in entries for item in entry.get("interview", []) if item["verdict"] != "solid"]
+    aside = []
     total = sum(len(entry["decisions"]) for entry in entries)
     derived = [item for entry in entries for item in entry.get("derive", [])]
+    retry = ['<li>%s<p class="small"><span class="%s">%s</span> in %s</p></li>' % (
+        _text(item["question"]), item["verdict"], VERDICT_LABELS[item["verdict"]], link(entry))
+        for entry in entries for item in entry.get("interview", []) if item["verdict"] != "solid"]
+    practice = []
     if total:
         found = sum(1 for item in derived if item["result"] == "found")
-        practice.append("<li>Derive: %d of %d decisions derived (%d found yourself). "
-                        "Run /claude-fomo:derive for the next one.</li>" % (len(derived), total, found))
+        practice += ["<p>%d of %s derived, %d found yourself</p>" % (len(derived), _plural(total, "decision"), found),
+                     '<progress max="%d" value="%d" aria-label="Decisions derived"></progress>' % (total, len(derived))]
+        if len(derived) < total:
+            practice.append('<p class="small">Run <code>/claude-fomo:derive</code> for the next one.</p>')
+    if retry:
+        practice += ["<ul>"] + retry + ["</ul>"]
     if practice:
-        body += _section("practice", "To practice", ["<ul>"] + practice + ["</ul>"])
+        aside += aside_section("practice", "To practice", practice)
+    debt = ['<li>%s<p class="small">%s in %s</p></li>' % (_text(d["title"]), d["kind"].capitalize(), link(entry))
+            for entry in entries for d in entry["decisions"] if d["kind"] in TECH_DEBT_KINDS]
+    if debt:
+        aside += aside_section("tech-debt", "Tech debt", ["<ul>"] + debt + ["</ul>"])
 
-    return _page("Claude FOMO: " + project, body, "style.css")
+    body = ['<header class="wrap">', _text(project, "h1"),
+            '<p class="intro">%s from this project. Open one to read it, and come back around its re-read date.</p>'
+            % _plural(len(entries), "lesson"), "</header>",
+            '<div class="wrap home%s">' % ("" if aside else " single"),
+            '<ul class="lessons" id="lessons">'] + rows + ["</ul>"]
+    if aside:
+        body += ["<aside>"] + aside + ["</aside>"]
+    return _page("Claude FOMO: " + project, body + ["</div>"], "style.css")
 
 
 def render_text(entry):
