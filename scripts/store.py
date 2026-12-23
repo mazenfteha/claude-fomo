@@ -823,7 +823,10 @@ PLUGIN_VERSION = "0.4.0"
 VERDICT_LABELS = {"solid": "Solid", "partial": "Partial", "missed": "Missed", "skipped": "Skipped"}
 DERIVE_LABELS = {"found": "found it myself", "hinted": "needed hints", "told": "was told"}
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-SENTENCE_END_RE = re.compile(r"(?<!e\.g)(?<!i\.e)[.!?\u061f](?=\s)|[\u3002\uff01\uff1f]")
+# Group 1 is a sentence end. The first two branches skip `code` and abbreviations, whose dots don't count.
+SENTENCE_END_RE = re.compile(
+    "`[^`]*`|\\b(?:e\\.g|i\\.e|vs|etc)\\."
+    "|([.!?\u061f][\"')\\]\u201d\u2019\u00bb]*(?=\\s)|[\u3002\uff01\uff1f][\u201d\u2019\u300d\u300f]*)", re.IGNORECASE)
 TECH_DEBT_KINDS = ("workaround", "deferred")
 
 # The styles are the landing page's. The fonts come from it too, so both always match.
@@ -856,7 +859,7 @@ def _nice_date(value):
 
 def _first_sentence(text):
     """Split text after its first sentence. Dots inside code or in "e.g." don't end one."""
-    end = SENTENCE_END_RE.search(text)
+    end = next((match for match in SENTENCE_END_RE.finditer(text) if match.group(1)), None)
     return (text[:end.end()], text[end.end():]) if end else (text, "")
 
 
@@ -897,7 +900,7 @@ def _page(title, body, css_href, back=None):
 def render_html(entry, back="../index.html"):
     """The lesson page. Links assume it lives in lessons/ next to ../style.css."""
     task = entry["task"]
-    meta = [("Risk", '<dd class="risk-%s">%s</dd>' % (task["risk"], task["risk"].capitalize()))]
+    meta = [("Risk", '<dd class="risk-%s">%s</dd>' % (_e(task["risk"]), _e(task["risk"].capitalize())))]
     values = [("Stack", ", ".join(task["stack"])),
               ("Layers", ", ".join(layer.replace("_", " ") for layer in task["layers"])),
               ("Branch", task.get("branch")), ("Repo", task.get("repo")),
@@ -939,7 +942,7 @@ def _decisions_html(decisions):
     parts = []
     for d in decisions:
         parts += ['<article class="item">', _text(d["title"], "h3"),
-                  '<p class="small">%s, %s</p>' % (d["kind"].capitalize(),
+                  '<p class="small">%s, %s</p>' % (_e(d["kind"].capitalize()),
                                                    "reversible" if d["reversible"] else "hard to reverse"),
                   '<div class="versus">',
                   '<div class="chose"><strong>Chose</strong>%s</div>' % _text(d["chosen"]),
@@ -1007,7 +1010,7 @@ def _derived_html(items):
 def _quiz_html(items):
     parts = []
     for item in items:
-        parts += ['<article class="card">', '<p class="small">%s</p>' % item["type"].capitalize(),
+        parts += ['<article class="card">', '<p class="small">%s</p>' % _e(item["type"].capitalize()),
                   _text(item["question"], "h3")]
         parts += _answer([_text(item["answer"]), '<p class="small">From %s</p>' % _code(item["file"])])
         parts.append("</article>")
@@ -1033,7 +1036,7 @@ def render_index(entries):
         dates += ["re-read " + _nice_date(due)] if due else []
         rows.append('<li><h2><a dir="auto" href="lessons/%s.html">%s</a></h2>'
                     '<p class="small"><span class="risk-%s">%s risk</span>, %s, %s</p><p class="small dates">%s</p></li>' % (
-                        _e(task["id"]), _e(task["title"]), task["risk"], task["risk"].capitalize(),
+                        _e(task["id"]), _e(task["title"]), _e(task["risk"]), _e(task["risk"].capitalize()),
                         _plural(len(entry["decisions"]), "decision"), _plural(len(entry["quiz"]), "quiz question"),
                         " ".join("<span>%s</span>" % date for date in dates)))
 
@@ -1054,7 +1057,7 @@ def render_index(entries):
         practice += ["<ul>"] + retry + ["</ul>"]
     if practice:
         aside += aside_section("practice", "To practice", practice)
-    debt = ['<li>%s<p class="small">%s in %s</p></li>' % (_text(d["title"]), d["kind"].capitalize(), link(entry))
+    debt = ['<li>%s<p class="small">%s in %s</p></li>' % (_text(d["title"]), _e(d["kind"].capitalize()), link(entry))
             for entry in entries for d in entry["decisions"] if d["kind"] in TECH_DEBT_KINDS]
     if debt:
         aside += aside_section("tech-debt", "Tech debt", ["<ul>"] + debt + ["</ul>"])

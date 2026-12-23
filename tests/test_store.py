@@ -697,6 +697,12 @@ class HtmlTests(StoreTestCase):
             "هل يتكرر؟ نعم.": "هل يتكرر؟",
             "重复发送。然后停止。": "重复发送。",
             "No closing mark": "No closing mark",
+            "Run `git add . && git commit` twice. Then stop.": "Run `git add . && git commit` twice.",
+            "The `$a ? 1 : 2` branch flips. Then stop.": "The `$a ? 1 : 2` branch flips.",
+            "Redis vs. Postgres locks matter. Then stop.": "Redis vs. Postgres locks matter.",
+            "Files, queues, etc. are retried. Then stop.": "Files, queues, etc. are retried.",
+            "E.g. this one. Then stop.": "E.g. this one.",
+            'It said "no retry." Then it retried.': 'It said "no retry."',
         }
         for text, first in cases.items():
             with self.subTest(text=text):
@@ -726,6 +732,8 @@ class HtmlTests(StoreTestCase):
         entry = example()
         del entry["task"]["created_at"]
         self.assertNotIn("None", store.render_html(entry))
+        entry["review"] = {"due": "2026-10-17"}
+        self.assertIn("17 Oct 2026", store.render_html(entry))
 
     def test_dates_are_readable(self):
         page = self.page(example())
@@ -877,7 +885,19 @@ class IndexTests(StoreTestCase):
     def test_index_without_dates_renders(self):
         entry = example()
         del entry["task"]["created_at"]
+        self.assertNotIn("review", entry)
         self.assertNotIn("None", store.render_index([entry]))
+
+    def test_unvalidated_enum_values_are_escaped(self):
+        # Re-rendering reads stored files without validating them, so nothing may reach a page raw.
+        entry = example()
+        entry["task"]["risk"] = entry["decisions"][3]["kind"] = entry["quiz"][0]["type"] = "<i>x"
+        for page in (store.render_html(entry), store.render_index([entry])):
+            self.assertNotIn("<i>x", page.lower())
+
+    def test_selected_text_in_the_dark_band_is_light(self):
+        css = store.STYLE_PATH.read_text(encoding="utf-8")
+        self.assertRegex(css, r"main > \.dark \{[^}]*--ink: var\(--inv-ink\)")
 
     def test_index_values_are_escaped(self):
         entry = example()
