@@ -76,7 +76,7 @@ class SaveAndRenderTests(StoreTestCase):
         self.assertIn('id="quiz"', page)
         self.assertIn("<summary>Show answer</summary>", page)
         self.assertIn("app/Tiers/TierCalculator.php", page)
-        self.assertIn("<pre><code>", page)
+        self.assertIn('<pre tabindex="0"><code>', page)
         self.assertIn("github.com/acme/loyalty-api", page)
         self.assertIn("feature/LOY-214-refund-points", page)
 
@@ -576,7 +576,7 @@ class InterviewTests(StoreTestCase):
     def test_html_renders_interview(self):
         page = self.save(example())["html"].read_text(encoding="utf-8")
         self.assertIn('id="interview"', page)
-        self.assertLess(page.index('id="quiz"'), page.index('id="interview"'))
+        self.assertLess(page.index('id="interview"'), page.index('id="quiz"'))
         self.assertIn("Senior asks:", page)
         self.assertIn('class="verdict solid"', page)
         self.assertIn("I didn&#x27;t know.", page)
@@ -622,7 +622,7 @@ class HtmlTests(StoreTestCase):
 
     def test_quiz_answers_are_hidden(self):
         page = self.page(example())
-        quiz = page[page.index('id="quiz"'):page.index('id="interview"')]
+        quiz = page[page.index('id="quiz"'):]
         self.assertEqual(quiz.count("<details>"), len(example()["quiz"]))
 
     def test_values_are_escaped(self):
@@ -689,6 +689,58 @@ class HtmlTests(StoreTestCase):
         self.assertNotEqual(first["html"].read_text(encoding="utf-8"), "stale")
         self.assertEqual((self.home / ".version").read_text(encoding="utf-8"), store.PLUGIN_VERSION)
 
+    def test_first_sentence(self):
+        cases = {
+            "One here. Two here.": "One here.",
+            "Call PointsBalance.for() in app/a.php first. Then stop.": "Call PointsBalance.for() in app/a.php first.",
+            "Use a lock, e.g. Redis, here. Then stop.": "Use a lock, e.g. Redis, here.",
+            "هل يتكرر؟ نعم.": "هل يتكرر؟",
+            "重复发送。然后停止。": "重复发送。",
+            "No closing mark": "No closing mark",
+        }
+        for text, first in cases.items():
+            with self.subTest(text=text):
+                got = store._first_sentence(text)
+                self.assertEqual(got[0], first)
+                self.assertEqual("".join(got), text)
+
+    def test_jump_links_match_sections(self):
+        minimal = example()
+        for key in ("interview", "derive", "code"):
+            del minimal[key]
+        del minimal["task"]["read_order"]
+        for entry in (example(), minimal):
+            page = store.render_html(entry)
+            links = re.findall(r'<a href="#([^"]+)"', page)
+            self.assertTrue(links)
+            self.assertEqual(links, re.findall(r'<section id="([^"]+)"', page))
+
+    def test_empty_before_snippet_is_left_out(self):
+        entry = example()
+        entry["code"]["before"] = ""
+        page = store.render_html(entry)
+        self.assertNotIn(">Before<", page)
+        self.assertIn(">After<", page)
+
+    def test_page_without_dates_renders(self):
+        entry = example()
+        del entry["task"]["created_at"]
+        self.assertNotIn("None", store.render_html(entry))
+
+    def test_dates_are_readable(self):
+        page = self.page(example())
+        self.assertIn("14 Oct 2026", page)
+        self.assertIn("17 Oct 2026", page)
+
+    def test_trap_and_better_question_are_highlighted(self):
+        page = self.page(example())
+        self.assertIn("<mark>Stripe retries webhooks and can send the same refund twice.</mark>", page)
+        self.assertIn("<mark>What should happen to points on a partial refund", page)
+        self.assertIn("3 out of 5", page)
+
+    def test_back_link_can_be_left_out(self):
+        self.assertNotIn("All lessons", store.render_html(example(), back=None))
+
     def test_show_is_plain_text(self):
         self.save(example())
         shown = self.run_cli("show", "LOY-214")
@@ -751,9 +803,8 @@ class ReviewFixTests(StoreTestCase):
         entry["quiz"][0]["question"] = "ماذا يحدث للنقاط؟"
         entry["interview"][0]["question"] = "لماذا سطر جديد؟"
         page = self.save(entry)["html"].read_text(encoding="utf-8")
-        self.assertIn('<strong>Chose:</strong> <span dir="auto">سطر جديد في دفتر النقاط</span>', page)
-        self.assertIn('<strong>1. Predict.</strong> <span dir="auto">ماذا يحدث للنقاط؟</span>', page)
-        self.assertIn('<strong>1. Senior asks:</strong> <span dir="auto">لماذا سطر جديد؟</span>', page)
+        for value in ("سطر جديد في دفتر النقاط", "ماذا يحدث للنقاط؟", "لماذا سطر جديد؟"):
+            self.assertIn('dir="auto">%s</' % value, page)
 
 
 class IndexTests(StoreTestCase):

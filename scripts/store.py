@@ -822,6 +822,8 @@ def _is_inside(path, folder):
 PLUGIN_VERSION = "0.3.0"
 VERDICT_LABELS = {"solid": "Solid", "partial": "Partial", "missed": "Missed", "skipped": "Skipped"}
 DERIVE_LABELS = {"found": "found it myself", "hinted": "needed hints", "told": "was told"}
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+SENTENCE_END_RE = re.compile(r"(?<!e\.g)(?<!i\.e)[.!?\u061f](?=\s)|[\u3002\uff01\uff1f]")
 TECH_DEBT_KINDS = ("workaround", "deferred")
 
 # The styles are the landing page's. The fonts come from it too, so both always match.
@@ -850,115 +852,170 @@ def _date(value):
     return parse_datetime(value).date().isoformat() if value else None
 
 
-def _section(section_id, heading, parts):
-    return ['<section id="%s">' % section_id, "<h2>%s</h2>" % _e(heading)] + parts + ["</section>"]
+def _nice_date(value):
+    """14 Oct 2026, from a date or date-time. Fixed names, so the system locale can't change them."""
+    day = parse_datetime(value).date()
+    return "%d %s %d" % (day.day, MONTHS[day.month - 1], day.year)
+
+
+def _first_sentence(text):
+    """Split text after its first sentence. Dots inside code or in "e.g." don't end one."""
+    end = SENTENCE_END_RE.search(text)
+    return (text[:end.end()], text[end.end():]) if end else (text, "")
+
+
+def _highlight(value):
+    first, rest = _first_sentence(value)
+    return '<p dir="auto"><mark>%s</mark>%s</p>' % (_e(first), _e(rest))
+
+
+def _files(paths):
+    return '<p class="files">%s</p>' % " ".join(_code(path) for path in paths)
+
+
+def _answer(parts):
+    return ["<details>", "<summary>Show answer</summary>", '<div class="answer">'] + parts + ["</div>", "</details>"]
+
+
+def _section(section_id, heading, parts, note=None, css_class=None):
+    head = ['<div class="head">', "<h2>%s</h2>" % _e(heading)]
+    if note:
+        head.append('<p class="hand">%s</p>' % _e(note))
+    return (['<section id="%s"%s>' % (section_id, ' class="%s"' % css_class if css_class else ""), '<div class="wrap">']
+            + head + ["</div>", '<div class="body">'] + parts + ["</div>", "</div>", "</section>"])
 
 
 def _page(title, body, css_href, back=None):
+    brand = "claude-<mark>fomo</mark>"
     lines = ["<!doctype html>", '<html lang="en">', "<head>", '<meta charset="utf-8">',
              '<meta name="viewport" content="width=device-width, initial-scale=1">',
              "<title>%s</title>" % _e(title), '<link rel="stylesheet" href="%s">' % css_href,
-             "</head>", "<body>", "<main>"]
+             "</head>", "<body>", '<div class="wrap bar">']
     if back:
-        lines.append('<nav><a href="%s">&larr; All lessons</a></nav>' % back)
-    return "\n".join(lines + body + ["</main>", "</body>", "</html>"]) + "\n"
+        lines += ['<a class="brand" href="%s">%s</a>' % (back, brand), '<a class="back" href="%s">All lessons</a>' % back]
+    else:
+        lines.append('<span class="brand">%s</span>' % brand)
+    return "\n".join(lines + ["</div>", "<main>"] + body + ["</main>", "</body>", "</html>"]) + "\n"
 
 
-def render_html(entry):
+def render_html(entry, back="../index.html"):
     """The lesson page. Links assume it lives in lessons/ next to ../style.css."""
     task = entry["task"]
-    meta = []
-    if task.get("repo"):
-        meta.append(("Repo", task["repo"]))
-    if task.get("branch"):
-        meta.append(("Branch", task["branch"]))
-    meta += [("Stack", ", ".join(task["stack"])),
-             ("Layers", ", ".join(layer.replace("_", " ") for layer in task["layers"])),
-             ("Risk", task["risk"])]
-    if task.get("created_at"):
-        meta.append(("Logged", _date(task["created_at"])))
-    if entry.get("review"):
-        meta.append(("Re-read", entry["review"]["due"]))
-    body = ["<header>", '<p class="eyebrow">%s</p>' % _e(task["id"]), _text(task["title"], "h1"),
-            '<dl class="meta">' + "".join('<div><dt>%s</dt><dd dir="auto">%s</dd></div>' % (_e(k), _e(v))
-                                          for k, v in meta) + "</dl>",
-            "</header>"]
+    meta = [("Risk", '<dd class="risk-%s">%s</dd>' % (task["risk"], task["risk"].capitalize()))]
+    values = [("Stack", ", ".join(task["stack"])),
+              ("Layers", ", ".join(layer.replace("_", " ") for layer in task["layers"])),
+              ("Branch", task.get("branch")), ("Repo", task.get("repo")),
+              ("Logged", _nice_date(task["created_at"]) if task.get("created_at") else None),
+              ("Re-read", _nice_date(entry["review"]["due"]) if entry.get("review") else None)]
+    meta += [(label, _text(value, "dd")) for label, value in values if value]
 
-    body += _section("how", "How it works", [_text(task["how_it_works"])])
+    sections = [("how", "How it works", ['<div class="lead">', _text(task["how_it_works"]), "</div>"])]
     if task.get("read_order"):
-        items = ['<li>%s <span dir="auto">%s</span></li>' % (_code(r["where"]), _e(r["role"]))
-                 for r in task["read_order"]]
-        body += _section("read-order", "Read it in this order", ["<ol>"] + items + ["</ol>"])
-    body += _section("surprised", "What surprised me", [_text(task["surprised_me"])])
-    body += _section("bite", "What could bite again", [_text(task["would_bite_again"])])
-
+        items = ["<li><div>%s%s</div></li>" % (_code(r["where"]), _text(r["role"])) for r in task["read_order"]]
+        sections.append(("read-order", "Read it in this order", ['<ol class="path">'] + items + ["</ol>"]))
+    sections.append(("surprised", "What surprised me",
+                     ['<div class="lead">', _text(task["surprised_me"]), "</div>"]))
+    sections.append(("bite", "What could bite again", [_highlight(task["would_bite_again"])],
+                     "the trap you'd hit again", "dark"))
     if entry["decisions"]:
-        parts = []
-        for d in entry["decisions"]:
-            parts += ['<article class="card">', _text(d["title"], "h3"),
-                      '<p class="tag">%s &middot; %s</p>' % (_e(d["kind"]),
-                                                            "reversible" if d["reversible"] else "hard to reverse"),
-                      _labelled("Chose:", d["chosen"]), "<p><strong>Rejected:</strong></p>", "<ul>"]
-            parts += [_text(alt, "li") for alt in d["rejected"]]
-            parts += ["</ul>", _labelled("Why:", d["why"])]
-            if d.get("impact"):
-                parts.append(_labelled("Impact:", d["impact"]))
-            parts += ['<p class="files">%s</p>' % " ".join(_code(f) for f in d["files"]), "</article>"]
-        body += _section("decisions", "Decisions", parts)
-
-    parts = []
-    for q in entry["questions"]:
-        parts += ['<article class="card">', _labelled("I asked:", q["asked"]),
-                  _labelled("I should have asked:", q["should_have_asked"]),
-                  _labelled("How I drove it (%d/5):" % q["rating"], q["feedback"]), "</article>"]
-    body += _section("questions", "Questions", parts)
-
-    parts = []
-    for i, item in enumerate(entry["quiz"], 1):
-        parts += ['<article class="card">',
-                  _labelled("%d. %s." % (i, item["type"].capitalize()), item["question"]),
-                  "<details>", "<summary>Show answer</summary>", _text(item["answer"]),
-                  '<p class="files">Proof: %s</p>' % _code(item["file"]), "</details>", "</article>"]
-    body += _section("quiz", "Quiz", parts)
-
+        sections.append(("decisions", "Decisions", _decisions_html(entry["decisions"])))
+    sections.append(("questions", "What I asked", _questions_html(entry["questions"])))
+    if entry.get("code"):
+        sections.append(("code", "The code", _code_html(entry["code"])))
     if entry.get("interview"):
-        parts = []
-        for i, item in enumerate(entry["interview"], 1):
-            verdict = item["verdict"]
-            parts += ['<article class="card">',
-                      _labelled("%d. %s asks:" % (i, ASKER_LABELS[item["asker"]]), item["question"]),
-                      '<p><span class="verdict %s">%s</span></p>' % (verdict, VERDICT_LABELS[verdict])]
-            answer = [_labelled("Answer:", item["answer"]), '<p class="files">%s</p>' % _code(item["file"]),
-                      _labelled("Say it:", item["say_it"])]
-            if verdict == "skipped":
-                parts += ["<details>", "<summary>Show answer</summary>"] + answer + ["</details>"]
-            else:
-                parts += [_labelled("My answer:", item["my_answer"] or "I didn't know."),
-                          _labelled("Feedback:", item["feedback"])] + answer
-            parts.append("</article>")
-        body += _section("interview", "Interview", parts)
-
+        sections.append(("interview", "Interview", _interview_html(entry["interview"])))
     if entry.get("derive"):
-        parts = ["<ul>"]
-        for item in entry["derive"]:
-            line = '<li dir="auto">%s: <span class="result %s">%s</span>' % (
-                _e(item["decision"]), item["result"], DERIVE_LABELS[item["result"]])
-            if item.get("better_idea"):
-                line += "<br><strong>Better idea:</strong> %s" % _e(item["better_idea"])
-            parts.append(line + "</li>")
-        parts.append("</ul>")
-        body += _section("derived", "Derived", parts)
+        sections.append(("derived", "Derived", _derived_html(entry["derive"])))
+    sections.append(("quiz", "Quiz", _quiz_html(entry["quiz"]), "no peeking"))
 
-    code = entry.get("code")
-    if code:
-        parts = ['<p class="files">%s</p>' % _code(code["file"])]
-        if code.get("note"):
-            parts.append(_text(code["note"]))
-        for label, key in (("Before", "before"), ("After", "after")):
-            parts += ["<p><strong>%s</strong></p>" % label, "<pre><code>%s</code></pre>" % _e(code[key])]
-        body += _section("code", "Code", parts)
+    body = ['<header class="wrap">',
+            '<p class="id">Lesson %s, %s</p>' % (_e(task["id"]), _e(task["project"])), _text(task["title"], "h1"),
+            '<dl class="meta">' + "".join("<div><dt>%s</dt>%s</div>" % pair for pair in meta) + "</dl>",
+            '<nav class="jump" aria-label="In this lesson">']
+    body += ['<a href="#%s">%s</a>' % (s[0], _e(s[1])) for s in sections]
+    body += ["</nav>", "</header>"]
+    for section in sections:
+        body += _section(*section)
+    return _page(task["title"], body, "../style.css", back)
 
-    return _page(task["title"], body, "../style.css", back="../index.html")
+
+def _decisions_html(decisions):
+    parts = []
+    for d in decisions:
+        parts += ['<article class="item">', _text(d["title"], "h3"),
+                  '<p class="small">%s, %s</p>' % (d["kind"].capitalize(),
+                                                   "reversible" if d["reversible"] else "hard to reverse"),
+                  '<div class="versus">',
+                  '<div class="chose"><strong>Chose</strong>%s</div>' % _text(d["chosen"]),
+                  "<div><strong>Instead of</strong><ul>%s</ul></div>" % "".join(_text(r, "li") for r in d["rejected"]),
+                  "</div>", _labelled("Why:", d["why"])]
+        if d.get("impact"):
+            parts.append(_labelled("Impact:", d["impact"]))
+        parts += [_files(d["files"]), "</article>"]
+    return parts
+
+
+def _questions_html(questions):
+    parts = []
+    for q in questions:
+        bars = "".join('<i class="on"></i>' if i < q["rating"] else "<i></i>" for i in range(5))
+        parts += ['<article class="item">', _text(q["asked"]).replace("<p ", '<p class="bubble" ', 1),
+                  '<p class="hand">I should have asked</p>',
+                  '<p class="better" dir="auto"><mark>%s</mark></p>' % _e(q["should_have_asked"]),
+                  '<p class="small rating"><span class="bars" aria-hidden="true">%s</span> '
+                  "How I drove it: %d out of 5</p>" % (bars, q["rating"]),
+                  _text(q["feedback"]), "</article>"]
+    return parts
+
+
+def _code_html(code):
+    parts = [_text(code["note"])] if code.get("note") else []
+    parts.append(_files([code["file"]]))
+    for label, key in (("Before", "before"), ("After", "after")):
+        if code[key].strip():
+            parts += ['<div class="%s">' % key, "<strong>%s</strong>" % label,
+                      '<pre tabindex="0"><code>%s</code></pre>' % _e(code[key]), "</div>"]
+    return parts
+
+
+def _interview_html(items):
+    parts = []
+    for item in items:
+        verdict = item["verdict"]
+        parts += ['<article class="item">',
+                  '<p class="small">%s asks: <span class="verdict %s">%s</span></p>'
+                  % (ASKER_LABELS[item["asker"]], verdict, VERDICT_LABELS[verdict]),
+                  _text(item["question"], "h3")]
+        answer = [_labelled("Answer:", item["answer"]), _labelled("Say it:", item["say_it"]), _files([item["file"]])]
+        if verdict == "skipped":
+            parts += _answer(answer)
+        else:
+            parts += [_labelled("My answer:", item["my_answer"] or "I didn't know."),
+                      _labelled("Feedback:", item["feedback"])] + answer
+        parts.append("</article>")
+    return parts
+
+
+def _derived_html(items):
+    parts = []
+    for item in items:
+        parts += ['<article class="item">', _text(item["decision"], "h3"),
+                  '<p class="small"><span class="result %s">%s</span></p>'
+                  % (item["result"], DERIVE_LABELS[item["result"]])]
+        if item.get("better_idea"):
+            parts.append(_labelled("Better idea:", item["better_idea"]))
+        parts.append("</article>")
+    return parts
+
+
+def _quiz_html(items):
+    parts = []
+    for item in items:
+        parts += ['<article class="card">', '<p class="small">%s</p>' % item["type"].capitalize(),
+                  _text(item["question"], "h3")]
+        parts += _answer([_text(item["answer"]), '<p class="small">From %s</p>' % _code(item["file"])])
+        parts.append("</article>")
+    return parts
 
 
 def render_index(entries):
